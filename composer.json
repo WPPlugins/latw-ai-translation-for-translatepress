@@ -1,0 +1,27 @@
+{
+  "name": "szymon0zawadzki/latw-ai-translation-for-translatepress",
+  "description": "AI translation (OpenAI, Gemini, Google, MyMemory) for TranslatePress: dictionary and gettext strings, batch queue and a TranslatePress machine-translation engine",
+  "type": "wordpress-plugin",
+  "license": "GPL-2.0-or-later",
+  "authors": [
+    {
+      "name": "Szymon Zawadzki",
+      "email": "szymon.zawadzki@llm-automatic-translation.top"
+    }
+  ],
+  "require": {
+    "php": ">=7.4"
+  },
+  "autoload": {
+    "classmap": [
+      "includes/",
+      "admin/"
+    ]
+  },
+  "config": {
+    "vendor-dir": "vendor",
+    "optimize-autoloader": true,
+    "sort-packages": true,
+    "autoloader-suffix": "LATWAITT"
+  }
+}

@@ -1,0 +1,840 @@
+<?php
+/**
+ * Admin screens and the queries behind them.
+ *
+ * TranslatePress keeps no translated posts: a page is translated in place,
+ * string by string, in its dictionary tables. The Pages screen lists
+ * the posts TranslatePress has collected strings from, with how many of them
+ * are still untranslated per language; every query behind it lives in
+ * {@see LATWAITT_TRP_Service}.
+ *
+ * @package LATW_AI_Translation_For_TranslatePress
+ */
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+class LATWAITT_Admin {
+
+    /**
+     * Top-level menu slug, also used to target the menu item in CSS.
+     */
+    const MENU_SLUG = 'latwaitt-dashboard';
+
+    public function __construct() {
+        $this->init_hooks();
+    }
+
+    private function init_hooks() {
+        add_action('admin_menu', array($this, 'add_admin_menu'));
+        add_action('admin_notices', array($this, 'api_key_notice'));
+        add_action('admin_enqueue_scripts', array($this, 'enqueue_scripts'));
+        add_filter('plugin_action_links_' . LATWAITT_PLUGIN_BASENAME, array($this, 'plugin_action_links'));
+    }
+
+    /**
+     * Say so when the selected engine has no API key.
+     *
+     * Asks the factory, not a hardcoded option: the site may be translating
+     * with Gemini, DeepL or Google Translate, and MyMemory needs no key at all.
+     * A notice naming OpenAI on a site that never chose OpenAI sends people to
+     * fill in a field the plugin does not read.
+     *
+     * Lives in the core because the engine and its key are the core's: the
+     * add-on speaks about the licence and nothing else.
+     */
+    public function api_key_notice() {
+        $screen = get_current_screen();
+
+        // Only on this plugin's own screens — a site-wide nag helps nobody.
+        if (!$screen || strpos($screen->id, 'latwaitt') === false) {
+            return;
+        }
+
+        if (!current_user_can('manage_options') || LATWAITT_LLM_Factory::has_api_key()) {
+            return;
+        }
+
+        printf(
+            '<div class="notice notice-error"><p><strong>%1$s</strong> %2$s %3$s</p></div>',
+            esc_html__('LATW AI Translation for TranslatePress:', 'latw-ai-translation-for-translatepress'),
+            esc_html(LATWAITT_LLM_Factory::missing_api_key_message()),
+            sprintf(
+                '<a href="%1$s">%2$s</a>',
+                esc_url(admin_url('admin.php?page=latwaitt-settings&tab=general')),
+                esc_html__('Open settings', 'latw-ai-translation-for-translatepress')
+            )
+        );
+    }
+
+    /**
+     * URL of the full-colour brand mark, used on the plugin's own screens.
+     */
+    public static function logo_url() {
+        return LATWAITT_PLUGIN_URL . 'admin/images/latw-logo-color.svg';
+    }
+
+    /**
+     * Monochrome brand mark as a base64 data URI, for the admin menu icon.
+     *
+     * WordPress renders an icon_url starting with 'data:image/svg+xml;base64,'
+     * as a background-image with the `svg` class, which wp-admin/js/svg-painter.js
+     * then recolours to the active admin colour scheme by rewriting every
+     * fill="..." in the markup. Passing a plain file URL instead would emit a
+     * bare <img> that no colour scheme can touch, so the icon must be inlined
+     * here for theming to work.
+     *
+     * @return string Empty string when the asset cannot be read.
+     */
+    public static function logo_data_uri() {
+        static $data_uri = null;
+
+        if ($data_uri === null) {
+            // The plugin's own SVG, shipped in this directory, encoded inline so
+            // WordPress can colour the menu icon. Nothing is fetched, decoded or
+            // executed — base64 here is the data: URI format, not obfuscation.
+            $path = LATWAITT_PLUGIN_DIR . 'admin/images/latw-logo.svg';
+            $svg  = is_readable($path) ? file_get_contents($path) : false;
+            // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- local asset, see above.
+            $data_uri = $svg ? 'data:image/svg+xml;base64,' . base64_encode($svg) : '';
+        }
+
+        return $data_uri;
+    }
+
+    /**
+     * Brand mark for page headings.
+     *
+     * Unlike the sidebar icon this is the full-colour artwork, served as a
+     * plain <img> since nothing recolours it here. It sits on a dark chip (see
+     * .latwaitt-page-logo in admin.css).
+     */
+    public static function logo_html() {
+        return '<img src="' . esc_url(self::logo_url()) . '" class="latwaitt-page-logo" alt="" />';
+    }
+
+    /* ------------------------------------------------------------------
+     * Menu & assets
+     * ------------------------------------------------------------------ */
+
+    public function add_admin_menu() {
+        add_menu_page(
+            __('AI Translation', 'latw-ai-translation-for-translatepress'),
+            __('AI Translation', 'latw-ai-translation-for-translatepress'),
+            'manage_options',
+            self::MENU_SLUG,
+            array($this, 'render_dashboard'),
+            self::logo_data_uri() ?: 'dashicons-translation',
+            80
+        );
+
+        $submenus = array(
+            'latwaitt-dashboard'           => array(__('Dashboard', 'latw-ai-translation-for-translatepress'), 'render_dashboard'),
+            // The slug predates the screen's name and stays: it is in bookmarks,
+            // in the add-on, and in every link below.
+            'latwaitt-translations'        => array(__('Pages', 'latw-ai-translation-for-translatepress'), 'render_translations'),
+            'latwaitt-string-translations' => array(__('String Translation', 'latw-ai-translation-for-translatepress'), 'render_string_translations'),
+            'latwaitt-history'             => array(__('History', 'latw-ai-translation-for-translatepress'), 'render_history'),
+            'latwaitt-settings'            => array(__('Settings', 'latw-ai-translation-for-translatepress'), 'render_settings'),
+            'latwaitt-logs'                => array(__('Logs', 'latw-ai-translation-for-translatepress'), 'render_logs'),
+        );
+
+        foreach ($submenus as $slug => $item) {
+            add_submenu_page(
+                self::MENU_SLUG,
+                $item[0],
+                $item[0],
+                'manage_options',
+                $slug,
+                array($this, $item[1])
+            );
+        }
+
+        /**
+         * Fires after the core has registered its admin menu.
+         *
+         * Add-ons append their own submenus here — the Pro add-on puts the
+         * Glossary back this way. The capability stays a hard
+         * 'manage_options' on both sides: a filterable capability is worth
+         * only as much as its weakest caller.
+         *
+         * @param string $parent_slug The menu these pages hang under.
+         */
+        do_action('latwaitt_admin_menu', self::MENU_SLUG);
+    }
+
+    /**
+     * Loads the confirmation dialog (admin/js/confirm.js) and its style.
+     * Safe to call more than once; the add-on may call it too.
+     */
+    public static function enqueue_confirm() {
+        static $done = false;
+        if ($done) {
+            return;
+        }
+        $done = true;
+
+        wp_enqueue_style('latwaitt-confirm', LATWAITT_PLUGIN_URL . 'admin/css/confirm.css', array(), LATWAITT_VERSION);
+        wp_enqueue_script('latwaitt-confirm', LATWAITT_PLUGIN_URL . 'admin/js/confirm.js', array(), LATWAITT_VERSION, true);
+        wp_localize_script('latwaitt-confirm', 'latwaittConfirmL10n', array(
+            'ok'     => __('OK', 'latw-ai-translation-for-translatepress'),
+            'cancel' => __('Cancel', 'latw-ai-translation-for-translatepress'),
+        ));
+    }
+
+    public function enqueue_scripts($hook) {
+        if (strpos($hook, 'latwaitt') === false) {
+            return;
+        }
+
+        wp_enqueue_style(
+            'latwaitt-admin-css',
+            LATWAITT_PLUGIN_URL . 'admin/css/admin.css',
+            array(),
+            LATWAITT_VERSION
+        );
+
+        // The plugin's own confirmation dialog, in place of the browser's
+        // confirm() box. Every confirmation on these screens goes through it.
+        self::enqueue_confirm();
+
+        wp_enqueue_script(
+            'latwaitt-admin-js',
+            LATWAITT_PLUGIN_URL . 'admin/js/admin.js',
+            array('jquery', 'latwaitt-confirm'),
+            LATWAITT_VERSION,
+            true
+        );
+
+        // The Dashboard's only script: the WP-CLI copy button. It reads
+        // latwaittAdmin.i18n, hence the dependency.
+        if (strpos($hook, 'latwaitt-dashboard') !== false) {
+            wp_enqueue_script(
+                'latwaitt-dashboard-js',
+                LATWAITT_PLUGIN_URL . 'admin/js/dashboard.js',
+                array('latwaitt-admin-js'),
+                LATWAITT_VERSION,
+                true
+            );
+        }
+
+        // 'latwaitt-translations' is not a substring of
+        // 'latwaitt-string-translations', so this matches the String
+        // Translation screen and nothing else.
+        if (strpos($hook, 'latwaitt-string-translations') !== false) {
+            wp_enqueue_script(
+                'latwaitt-string-translations-js',
+                LATWAITT_PLUGIN_URL . 'admin/js/string-translations.js',
+                array('jquery', 'latwaitt-admin-js'),
+                LATWAITT_VERSION,
+                true
+            );
+        }
+
+        if (strpos($hook, 'latwaitt-settings') !== false) {
+            wp_enqueue_script(
+                'latwaitt-settings-js',
+                LATWAITT_PLUGIN_URL . 'admin/js/settings.js',
+                array(),
+                LATWAITT_VERSION,
+                true
+            );
+
+            // The General tab's engine switcher compares the selected engine
+            // against these ids, so they have to come from the factory rather
+            // than be spelled out again in JavaScript.
+            wp_localize_script('latwaitt-settings-js', 'latwaittSettings', array(
+                'mtProviders'    => array_values(LATWAITT_LLM_Factory::get_mt_providers()),
+                'cloudProvider'  => LATWAITT_LLM_Factory::PROVIDER_CLOUD,
+                'openaiProvider' => LATWAITT_LLM_Factory::PROVIDER_OPENAI,
+                'syncMode'       => LATWAITT_LLM_Provider::MODE_SYNC,
+                'backgroundMode' => LATWAITT_LLM_Provider::MODE_BACKGROUND,
+            ));
+        }
+
+        /**
+         * The data object handed to admin.js as latwaittAdmin.
+         *
+         * Add-ons add their own keys here rather than localizing a second
+         * object — pro.js enqueues with latwaitt-admin-js as a dependency and
+         * reads the same object.
+         *
+         * @param array $data
+         */
+        wp_localize_script('latwaitt-admin-js', 'latwaittAdmin', apply_filters('latwaitt_admin_localize', array(
+            'ajax_url' => admin_url('admin-ajax.php'),
+            'nonce'    => wp_create_nonce('latwaitt_action'),
+            'strings'  => array(
+                'confirm_translate' => __('Are you sure you want to translate this post?', 'latw-ai-translation-for-translatepress'),
+                'translating'       => __('Translating...', 'latw-ai-translation-for-translatepress'),
+                'success'           => __('Translation completed successfully', 'latw-ai-translation-for-translatepress'),
+                'error'             => __('Translation failed', 'latw-ai-translation-for-translatepress'),
+            ),
+            'i18n' => array(
+                'cancelConfirm' => __('Are you sure you want to cancel this translation?', 'latw-ai-translation-for-translatepress'),
+                'cancelConfirmCloud' => __("Are you sure you want to cancel this translation?\n\nIf LATW Cloud is already translating it, it can't be cancelled any more: the AI provider charges for it either way, so it will be written to your site and billed.", 'latw-ai-translation-for-translatepress'),
+                /* translators: Shown on the copy button for a couple of seconds after the WP-CLI command has been copied. */
+                'copied'        => __('Copied!', 'latw-ai-translation-for-translatepress'),
+
+                // The Update Translations modal, whose table admin.js builds.
+                /* translators: %d: number of pages about to be queued */
+                'updateConfirm'  => __('Translate the new text on %d page(s)? Strings that already have a translation stay as they are.', 'latw-ai-translation-for-translatepress'),
+                'searchPages'    => __('Search pages…', 'latw-ai-translation-for-translatepress'),
+                'noSearchMatch'  => __('No pages found matching your search.', 'latw-ai-translation-for-translatepress'),
+                'noChangedPages' => __('No page of this type has new text since it was translated.', 'latw-ai-translation-for-translatepress'),
+                'colTitle'       => __('Title', 'latw-ai-translation-for-translatepress'),
+                'colStatus'      => __('Status', 'latw-ai-translation-for-translatepress'),
+                'colNewText'     => __('New text', 'latw-ai-translation-for-translatepress'),
+                'colModified'    => __('Last Modified', 'latw-ai-translation-for-translatepress'),
+                'colActions'     => __('Actions', 'latw-ai-translation-for-translatepress'),
+                'published'      => __('Published', 'latw-ai-translation-for-translatepress'),
+                'draft'          => __('Draft', 'latw-ai-translation-for-translatepress'),
+                'allLanguages'   => __('All Languages', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of strings of the page not translated yet in this language */
+                'stringsLeft'    => __('%d left', 'latw-ai-translation-for-translatepress'),
+                'queued'         => __('Queued', 'latw-ai-translation-for-translatepress'),
+                'translate'      => __('Translate', 'latw-ai-translation-for-translatepress'),
+                'loadPages'      => __('Load Pages', 'latw-ai-translation-for-translatepress'),
+
+                // Notices admin.js shows on the page instead of alert(), and
+                // the labels of the buttons it is busy with.
+                'selectLanguage'    => __('Select at least one language to translate.', 'latw-ai-translation-for-translatepress'),
+                'selectPage'        => __('Select at least one page to translate.', 'latw-ai-translation-for-translatepress'),
+                'selectContentType' => __('Select a content type.', 'latw-ai-translation-for-translatepress'),
+                'selectStrings'     => __('Select at least one string.', 'latw-ai-translation-for-translatepress'),
+                'selectStringLangs' => __('Select at least one target language for the chosen strings.', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of pages about to be queued */
+                'queueConfirm'      => __('Queue %d page(s) for translation?', 'latw-ai-translation-for-translatepress'),
+                'queueFailed'       => __('The translation could not be queued.', 'latw-ai-translation-for-translatepress'),
+                'loadFailed'        => __('The pages could not be loaded.', 'latw-ai-translation-for-translatepress'),
+                'cancelFailed'      => __('The translation could not be cancelled.', 'latw-ai-translation-for-translatepress'),
+                'checkFailed'       => __('The responses could not be checked.', 'latw-ai-translation-for-translatepress'),
+                /* translators: %s: the error the browser reported for the request, such as "timeout" or "Internal Server Error" */
+                'requestFailed'     => __('The request failed: %s', 'latw-ai-translation-for-translatepress'),
+                'queueing'          => __('Queueing…', 'latw-ai-translation-for-translatepress'),
+                'loading'           => __('Loading…', 'latw-ai-translation-for-translatepress'),
+                'cancelling'        => __('Cancelling…', 'latw-ai-translation-for-translatepress'),
+                'cancel'            => __('Cancel', 'latw-ai-translation-for-translatepress'),
+                'cancelTranslation' => __('Cancel translation', 'latw-ai-translation-for-translatepress'),
+                'keepTranslation'   => __('Keep it', 'latw-ai-translation-for-translatepress'),
+                'cancelled'         => __('Translation cancelled', 'latw-ai-translation-for-translatepress'),
+                'checking'          => __('Checking…', 'latw-ai-translation-for-translatepress'),
+
+                // The string batch details modal, whose table admin.js builds.
+                /* translators: %d: ID of the queued string batch */
+                'batchTitle'        => __('String batch #%d', 'latw-ai-translation-for-translatepress'),
+                /* translators: %s: status of the queued job, such as "completed" */
+                'batchStatus'       => __('status: %s', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of strings in the batch */
+                'batchCount'        => __('strings: %d', 'latw-ai-translation-for-translatepress'),
+                'colId'             => __('ID', 'latw-ai-translation-for-translatepress'),
+                'colKind'           => __('Kind', 'latw-ai-translation-for-translatepress'),
+                'colName'           => __('Name', 'latw-ai-translation-for-translatepress'),
+                'colSource'         => __('Source', 'latw-ai-translation-for-translatepress'),
+                'colTranslation'    => __('Translation', 'latw-ai-translation-for-translatepress'),
+                'close'             => __('Close', 'latw-ai-translation-for-translatepress'),
+                'error'             => __('Error', 'latw-ai-translation-for-translatepress'),
+            ),
+        )));
+    }
+
+    public function plugin_action_links($links) {
+        array_unshift($links, sprintf(
+            '<a href="%s">%s</a>',
+            esc_url(admin_url('admin.php?page=latwaitt-settings')),
+            esc_html__('Settings', 'latw-ai-translation-for-translatepress')
+        ));
+
+        return $links;
+    }
+
+    /* ------------------------------------------------------------------
+     * TranslatePress readers
+     * ------------------------------------------------------------------ */
+
+    /**
+     * Post types listed on the Pages screen: every public type.
+     *
+     * TranslatePress translates whatever is rendered, so there is no
+     * per-type switch to honour; a type simply has no rows until
+     * TranslatePress has collected strings from one of its posts.
+     *
+     * @return array<string,WP_Post_Type>
+     */
+    private function get_translatable_post_types() {
+        return get_post_types(array('public' => true), 'objects');
+    }
+
+    /**
+     * Turn the service's page rows into the rows the Translations view
+     * renders — the same shape every LATW build hands that view.
+     *
+     * A language is 'translated' when TranslatePress has nothing left
+     * untranslated for the page in it, 'outdated' when some strings are
+     * translated and some are not — the page was translated and has had
+     * new text since (a changed sentence is a new original with no
+     * translation) — and 'missing' when nothing is translated yet.
+     *
+     * @param array    $items            Rows from get_pages_with_untranslated().
+     * @param string[] $target_languages
+     * @return array
+     */
+    private function annotate_translation_status(array $items, array $target_languages) {
+        $post_ids    = array_keys($items);
+        $active_jobs = LATWAITT()->queue->get_active_jobs_for('trp_page_job', $post_ids);
+        $languages   = LATWAITT_TRP_Service::get_active_languages();
+        $source_lang = LATWAITT_TRP_Service::get_default_language();
+
+        $posts = array();
+        foreach ($items as $post_id => $item) {
+            $jobs     = isset($active_jobs[$post_id]) ? $active_jobs[$post_id] : array();
+            $langs    = array();
+            $missing  = array();
+            $existing = array();
+            $outdated = array();
+
+            foreach ($target_languages as $lang) {
+                if ($lang === $source_lang || !isset($item['untranslated'][$lang])) {
+                    continue;
+                }
+
+                $left = (int) $item['untranslated'][$lang];
+                $done = isset($item['translated'][$lang]) ? (int) $item['translated'][$lang] : 0;
+
+                if ($left === 0 && $done === 0 && empty($item['seen'])) {
+                    // TranslatePress has not read this page yet: nothing is
+                    // known, so nothing is claimed. It is queued like any
+                    // other and read at that moment.
+                    $state     = 'unseen';
+                    $missing[] = $lang;
+                } elseif ($left === 0) {
+                    $state      = 'translated';
+                    $existing[] = $lang;
+                } else {
+                    $state     = $done > 0 ? 'outdated' : 'missing';
+                    $missing[] = $lang;
+
+                    if ($state === 'outdated') {
+                        $outdated[] = $lang;
+                    }
+                }
+
+                $langs[] = array(
+                    'code'          => $lang,
+                    'label'         => isset($languages[$lang]) ? $languages[$lang]['display_name'] : $lang,
+                    'state'         => $state,
+                    'untranslated'  => $left,
+                    'translated_id' => 0,
+                    'queue_status'  => isset($jobs[$lang]) ? $jobs[$lang] : '',
+                );
+            }
+
+            $posts[] = array(
+                'id'                    => (int) $post_id,
+                'title'                 => $item['title'],
+                'status'                => $item['status'],
+                'modified'              => $item['modified'],
+                'source_lang'           => $source_lang,
+                // Kept for the view and the latwaitt_translations_table_row
+                // seam; TranslatePress reads the rendered page, so no builder
+                // is ever out of reach and this is always empty.
+                'blocked_builder'       => '',
+                'langs'                 => $langs,
+                'missing_languages'     => $missing,
+                'existing_translations' => $existing,
+                'outdated_languages'    => $outdated,
+            );
+        }
+
+        return $posts;
+    }
+
+    /* ------------------------------------------------------------------
+     * Screen: Translations
+     * ------------------------------------------------------------------ */
+
+    /**
+     * One page of posts: those TranslatePress has collected strings from,
+     * and published ones it has not read yet (listed without counts).
+     *
+     * @return array{posts:array,total:int}
+     */
+    private function query_original_posts($post_type, $target_languages, $page, $per_page, $filters) {
+        $result = LATWAITT_TRP_Service::get_pages_with_untranslated(
+            (array) $target_languages,
+            array_merge(array('include_unseen' => true), $filters, array('post_type' => (string) $post_type)),
+            $page,
+            $per_page
+        );
+
+        return array(
+            'posts' => $this->annotate_translation_status($result['items'], (array) $target_languages),
+            'total' => (int) $result['total'],
+        );
+    }
+
+    /**
+     * Posts grouped by post type for the tabbed list.
+     */
+    private function get_posts_for_translation($target_languages, $post_type = null, $page = 1, $per_page = 20, $search = '', $filter_status = '', $filter_author = 0, $filter_cat = 0, $filter_tag = 0) {
+        if (empty($target_languages)) {
+            return array();
+        }
+
+        $per_page      = max(1, (int) $per_page);
+        $posts_by_type = array();
+
+        foreach ($this->get_translatable_post_types() as $pt) {
+            if ($post_type !== null && $pt->name !== $post_type) {
+                continue;
+            }
+
+            $result = $this->query_original_posts($pt->name, $target_languages, $page, $per_page, array(
+                'search'   => $search,
+                'status'   => $filter_status,
+                'author'   => $filter_author,
+                'category' => is_object_in_taxonomy($pt->name, 'category') ? $filter_cat : 0,
+                'tag'      => is_object_in_taxonomy($pt->name, 'post_tag') ? $filter_tag : 0,
+            ));
+
+            $posts_by_type[$pt->name] = array(
+                'label'        => $pt->label,
+                'posts'        => $result['posts'],
+                'total_posts'  => $result['total'],
+                'total_pages'  => max(1, (int) ceil($result['total'] / $per_page)),
+                'current_page' => $page,
+                'per_page'     => $per_page,
+            );
+        }
+
+        return $posts_by_type;
+    }
+
+    /**
+     * Posts of one post type that were translated and have had new text
+     * since, for the "Update Translations" picker.
+     *
+     * The Polylang and WPML builds list finished posts here to translate
+     * them again from scratch. TranslatePress keeps every translation string
+     * by string and this plugin never overwrites one, so the equivalent is
+     * the page whose new text is still untranslated next to translations that
+     * stay as they are. Queueing one sends only that new text.
+     *
+     * @param string   $post_type
+     * @param string[] $target_languages
+     * @param int      $page
+     * @param int      $per_page
+     * @param string   $search
+     * @return array{posts:array,total:int,page:int,per_page:int,total_pages:int}
+     */
+    public function get_translated_posts_for_modal($post_type, $target_languages, $page = 1, $per_page = 20, $search = '') {
+        $per_page = max(1, (int) $per_page);
+
+        $result = $this->query_original_posts($post_type, $target_languages, $page, $per_page, array(
+            'search'       => $search,
+            'changed_only' => true,
+        ));
+
+        $posts = array_map(function ($post) {
+            $untranslated = array();
+            foreach ($post['langs'] as $lang) {
+                if ($lang['state'] === 'outdated') {
+                    $untranslated[$lang['code']] = (int) $lang['untranslated'];
+                }
+            }
+
+            return array(
+                'id'                 => $post['id'],
+                'title'              => $post['title'],
+                'status'             => $post['status'],
+                'modified'           => wp_date('Y-m-d H:i', strtotime($post['modified'])),
+                'source_lang'        => $post['source_lang'],
+                'outdated_languages' => $post['outdated_languages'],
+                // language => strings still to translate there
+                'untranslated'       => $untranslated,
+                'queued_languages'   => array_keys(array_filter(wp_list_pluck($post['langs'], 'queue_status', 'code'))),
+            );
+        }, $result['posts']);
+
+        return array(
+            'posts'       => $posts,
+            'total'       => $result['total'],
+            'page'        => (int) $page,
+            'per_page'    => $per_page,
+            'total_pages' => max(1, (int) ceil($result['total'] / $per_page)),
+        );
+    }
+
+    /**
+     * Per-post-type counts for the tab bar. Types with no post to list are
+     * left out.
+     */
+    private function get_post_type_counts($target_languages) {
+        if (empty($target_languages)) {
+            return array();
+        }
+
+        $counts = array();
+
+        foreach ($this->get_translatable_post_types() as $pt) {
+            $result = LATWAITT_TRP_Service::get_pages_with_untranslated((array) $target_languages, array('post_type' => $pt->name, 'include_unseen' => true), 1, 1);
+
+            if ((int) $result['total'] > 0) {
+                $counts[$pt->name] = array(
+                    'name'  => $pt->name,
+                    'label' => $pt->label,
+                    'count' => (int) $result['total'],
+                );
+            }
+        }
+
+        return $counts;
+    }
+
+    public function render_translations() {
+        $latwaitt_target_languages = get_option('latwaitt_target_languages', array());
+
+        // phpcs:disable WordPress.Security.NonceVerification.Recommended -- display-only page, no mutation
+        $latwaitt_current_tab   = isset($_GET['tab']) ? sanitize_text_field(wp_unslash($_GET['tab'])) : '';
+        $latwaitt_current_page  = isset($_GET['paged']) ? absint($_GET['paged']) : 1;
+        $latwaitt_search_query  = isset($_GET['s']) ? sanitize_text_field(wp_unslash($_GET['s'])) : '';
+        $latwaitt_per_page_raw  = isset($_GET['per_page']) ? intval($_GET['per_page']) : 20;
+        $latwaitt_per_page      = in_array($latwaitt_per_page_raw, array(20, 50, 100), true) ? $latwaitt_per_page_raw : 20;
+        $latwaitt_queue_paged   = max(1, isset($_GET['queue_paged']) ? absint($_GET['queue_paged']) : 1);
+        $latwaitt_filter_status = isset($_GET['filter_status']) ? sanitize_text_field(wp_unslash($_GET['filter_status'])) : '';
+        $latwaitt_filter_author = isset($_GET['filter_author']) ? absint($_GET['filter_author']) : 0;
+        $latwaitt_filter_cat    = isset($_GET['filter_cat']) ? absint($_GET['filter_cat']) : 0;
+        $latwaitt_filter_tag    = isset($_GET['filter_tag']) ? absint($_GET['filter_tag']) : 0;
+        // phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+        if (!in_array($latwaitt_filter_status, array('', 'publish', 'draft'), true)) {
+            $latwaitt_filter_status = '';
+        }
+
+        $latwaitt_post_types = $this->get_post_type_counts($latwaitt_target_languages);
+
+        if (empty($latwaitt_current_tab) && !empty($latwaitt_post_types)) {
+            $first                = reset($latwaitt_post_types);
+            $latwaitt_current_tab = $first['name'];
+        }
+
+        $latwaitt_filter_authors    = array();
+        $latwaitt_filter_categories = array();
+        $latwaitt_filter_tags       = array();
+        $latwaitt_pt_supports_cat   = false;
+        $latwaitt_pt_supports_tag   = false;
+
+        if (!empty($latwaitt_current_tab)) {
+            $latwaitt_filter_authors = get_users(array(
+                'fields'      => array('ID', 'display_name'),
+                'orderby'     => 'display_name',
+                'order'       => 'ASC',
+                'capability'  => array('edit_posts'),
+            ));
+
+            $latwaitt_pt_supports_cat = is_object_in_taxonomy($latwaitt_current_tab, 'category');
+            $latwaitt_pt_supports_tag = is_object_in_taxonomy($latwaitt_current_tab, 'post_tag');
+
+            if ($latwaitt_pt_supports_cat) {
+                $terms                      = get_terms(array('taxonomy' => 'category', 'hide_empty' => false, 'orderby' => 'name'));
+                $latwaitt_filter_categories = is_wp_error($terms) ? array() : $terms;
+            } else {
+                $latwaitt_filter_cat = 0;
+            }
+
+            if ($latwaitt_pt_supports_tag) {
+                $terms                = get_terms(array('taxonomy' => 'post_tag', 'hide_empty' => false, 'orderby' => 'name', 'number' => 200));
+                $latwaitt_filter_tags = is_wp_error($terms) ? array() : $terms;
+            } else {
+                $latwaitt_filter_tag = 0;
+            }
+        }
+
+        $latwaitt_posts_to_translate = array();
+        if (!empty($latwaitt_current_tab)) {
+            $latwaitt_posts_to_translate = $this->get_posts_for_translation(
+                $latwaitt_target_languages,
+                $latwaitt_current_tab,
+                $latwaitt_current_page,
+                $latwaitt_per_page,
+                $latwaitt_search_query,
+                $latwaitt_filter_status,
+                $latwaitt_filter_author,
+                $latwaitt_filter_cat,
+                $latwaitt_filter_tag
+            );
+        }
+
+        $latwaitt_current_tab_data = isset($latwaitt_posts_to_translate[$latwaitt_current_tab])
+            ? $latwaitt_posts_to_translate[$latwaitt_current_tab]
+            : null;
+
+        $latwaitt_queue_data  = LATWAITT()->queue->get_queue_items($latwaitt_queue_paged, 20);
+        $latwaitt_queue_items = $latwaitt_queue_data['items'];
+
+        $latwaitt_base_url        = admin_url('admin.php?page=latwaitt-translations');
+        $latwaitt_active_languages = LATWAITT_TRP_Service::get_active_languages();
+
+        include LATWAITT_PLUGIN_DIR . 'admin/views/translations.php';
+    }
+
+    /* ------------------------------------------------------------------
+     * Screen: String translation
+     * ------------------------------------------------------------------ */
+
+    /**
+     * In-flight string jobs, as [ string_id => [ lang => status ] ].
+     *
+     * Dictionary and gettext rows are numbered by different tables, so their
+     * ids collide; ask for one element_type at a time.
+     *
+     * @param string $element_type 'trp_string_job' or 'trp_gettext_job'.
+     */
+    public function get_string_queue_status($element_type = 'trp_string_job') {
+        global $wpdb;
+        $table = LATWAITT_Database::get_table_name();
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
+        $rows = $wpdb->get_results(
+            $wpdb->prepare(
+                "SELECT source_strings_json, target_lang, status FROM %i
+                 WHERE element_type = %s
+                   AND status IN ('pending','preparing','in_progress','queued','cloud')",
+                $table,
+                LATWAITT_Queue::is_string_job($element_type) ? $element_type : 'trp_string_job'
+            ),
+            ARRAY_A
+        );
+
+        $out = array();
+        foreach ((array) $rows as $row) {
+            if (empty($row['source_strings_json'])) {
+                continue;
+            }
+
+            $decoded = json_decode($row['source_strings_json'], true);
+            if (!is_array($decoded)) {
+                continue;
+            }
+
+            foreach ($decoded as $descriptor) {
+                if (!is_array($descriptor) || empty($descriptor['ref'])) {
+                    continue;
+                }
+                $out[(string) $descriptor['ref']][$row['target_lang']] = $row['status'];
+            }
+        }
+
+        return $out;
+    }
+
+    public function render_string_translations() {
+        $latwaitt_target_languages = get_option('latwaitt_target_languages', array());
+        $latwaitt_active_languages = LATWAITT_TRP_Service::get_active_languages();
+        $latwaitt_freemium         = LATWAITT()->freemium;
+
+        $latwaitt_string_types = LATWAITT_String_Translator::get_string_types();
+
+        // phpcs:disable WordPress.Security.NonceVerification.Recommended -- display-only filters
+        $latwaitt_string_type   = isset($_GET['string_type']) ? sanitize_key(wp_unslash($_GET['string_type'])) : '';
+        $latwaitt_domain        = isset($_GET['domain']) ? sanitize_text_field(wp_unslash($_GET['domain'])) : '';
+        $latwaitt_source_lang   = '';
+        $latwaitt_language      = isset($_GET['language']) ? sanitize_text_field(wp_unslash($_GET['language'])) : '';
+        $latwaitt_status_filter = isset($_GET['status_filter']) ? sanitize_text_field(wp_unslash($_GET['status_filter'])) : 'untranslated_any';
+        $latwaitt_search        = isset($_GET['s']) ? sanitize_text_field(wp_unslash($_GET['s'])) : '';
+        $latwaitt_paged         = max(1, isset($_GET['paged']) ? absint($_GET['paged']) : 1);
+        $latwaitt_per_page_raw  = isset($_GET['per_page']) ? intval(wp_unslash($_GET['per_page'])) : 20;
+        $latwaitt_per_page      = in_array($latwaitt_per_page_raw, array(20, 50, 100), true) ? $latwaitt_per_page_raw : 20;
+        $latwaitt_queue_paged   = max(1, isset($_GET['queue_paged']) ? absint($_GET['queue_paged']) : 1);
+        // phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+        if (!in_array($latwaitt_string_type, $latwaitt_string_types, true)) {
+            $latwaitt_string_type = !empty($latwaitt_string_types) ? $latwaitt_string_types[0] : LATWAITT_String_Translator::TYPE_REGULAR;
+        }
+
+        if (!in_array($latwaitt_status_filter, array('untranslated_any', 'translated_all', 'not_translated', 'machine', 'human', ''), true)) {
+            $latwaitt_status_filter = 'untranslated_any';
+        }
+
+        $latwaitt_is_gettext        = $latwaitt_string_type === LATWAITT_String_Translator::TYPE_GETTEXT;
+        $latwaitt_st_active         = LATWAITT_String_Translator::is_st_active();
+        $latwaitt_domains           = ($latwaitt_st_active && $latwaitt_is_gettext) ? LATWAITT_String_Translator::get_domains() : array();
+        $latwaitt_source_languages  = $latwaitt_st_active ? array(LATWAITT_String_Translator::get_source_language($latwaitt_string_type)) : array();
+        $latwaitt_string_langs      = LATWAITT_String_Translator::get_target_languages($latwaitt_string_type, (array) $latwaitt_target_languages);
+
+        if ($latwaitt_language !== '' && !in_array($latwaitt_language, $latwaitt_string_langs, true)) {
+            $latwaitt_language = '';
+        }
+
+        $latwaitt_strings_data = array(
+            'items'        => array(),
+            'total'        => 0,
+            'total_pages'  => 0,
+            'current_page' => 1,
+            'per_page'     => $latwaitt_per_page,
+        );
+
+        if ($latwaitt_st_active) {
+            $latwaitt_strings_data = LATWAITT_String_Translator::get_strings(array(
+                'type'         => $latwaitt_string_type,
+                'domain'       => $latwaitt_domain,
+                'source_lang'  => $latwaitt_source_lang,
+                'language'     => $latwaitt_language,
+                'status'       => $latwaitt_status_filter,
+                'search'       => $latwaitt_search,
+                'target_langs' => $latwaitt_target_languages,
+                'page'         => $latwaitt_paged,
+                'per_page'     => $latwaitt_per_page,
+            ));
+        }
+
+        $latwaitt_queue_data           = LATWAITT()->queue->get_queue_items($latwaitt_queue_paged, 20);
+        $latwaitt_queue_items          = $latwaitt_queue_data['items'];
+        $latwaitt_string_queue_status  = $this->get_string_queue_status($latwaitt_is_gettext ? 'trp_gettext_job' : 'trp_string_job');
+
+        $latwaitt_base_url       = admin_url('admin.php?page=latwaitt-string-translations');
+        $latwaitt_queue_base_url = add_query_arg(array(
+            'string_type'   => $latwaitt_string_type,
+            'domain'        => $latwaitt_domain,
+            'language'      => $latwaitt_language,
+            'status_filter' => $latwaitt_status_filter,
+            's'             => $latwaitt_search,
+            'paged'         => $latwaitt_paged,
+        ), $latwaitt_base_url);
+
+        include LATWAITT_PLUGIN_DIR . 'admin/views/string-translations.php';
+    }
+
+    /* ------------------------------------------------------------------
+     * Remaining screens
+     * ------------------------------------------------------------------ */
+
+    public function render_dashboard() {
+        $latwaitt_stats        = LATWAITT_Database::get_stats(30);
+        $latwaitt_queue_status = LATWAITT()->queue->get_queue_status();
+        $latwaitt_monthly_cost = LATWAITT_Database::get_monthly_costs();
+        $latwaitt_cron_health  = LATWAITT_Response_Checker::get_cron_health();
+
+        include LATWAITT_PLUGIN_DIR . 'admin/views/dashboard.php';
+    }
+
+    public function render_settings() {
+        LATWAITT()->settings->render();
+    }
+
+    public function render_logs() {
+        $latwaitt_logger = LATWAITT()->logger;
+        $latwaitt_logs   = $latwaitt_logger->get_recent_logs(200);
+
+        include LATWAITT_PLUGIN_DIR . 'admin/views/logs.php';
+    }
+
+    public function render_history() {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only page
+        $latwaitt_current_page = isset($_GET['paged']) ? absint($_GET['paged']) : 1;
+        $latwaitt_history      = LATWAITT_Database::get_history($latwaitt_current_page, 20);
+
+        include LATWAITT_PLUGIN_DIR . 'admin/views/history.php';
+    }
+}

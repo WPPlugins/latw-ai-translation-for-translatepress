@@ -1,0 +1,85 @@
+/* Confirmation dialog (assets/confirm.js) — the look of the plugin's other modals (.latwaitt-modal),
+   self-contained so it works on every screen that loads it. */
+.latwaitt-confirm {
+	position: fixed;
+	inset: 0;
+	z-index: 160000; /* Above the block editor's own panels and WordPress modals. */
+	background: rgba( 0, 0, 0, 0.7 );
+	overflow: auto;
+}
+
+.latwaitt-confirm-box {
+	position: relative;
+	box-sizing: border-box;
+	background: #fff;
+	margin: 12vh auto 40px;
+	width: 480px;
+	max-width: calc( 100% - 32px );
+	border-radius: 4px;
+	box-shadow: 0 5px 15px rgba( 0, 0, 0, 0.3 );
+	padding: 20px;
+	color: #1d2327;
+}
+
+.latwaitt-confirm-box h3 {
+	margin: 0 0 10px;
+	font-size: 16px;
+}
+
+.latwaitt-confirm-text {
+	margin: 0 0 18px;
+	font-size: 14px;
+	line-height: 1.5;
+	white-space: pre-line;
+}
+
+.latwaitt-confirm-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+.latwaitt-confirm-actions .button.latwaitt-confirm-danger {
+	background: #d63638;
+	border-color: #d63638;
+	color: #fff;
+}
+
+.latwaitt-confirm-actions .button.latwaitt-confirm-danger:hover,
+.latwaitt-confirm-actions .button.latwaitt-confirm-danger:focus {
+	background: #b32d2e;
+	border-color: #b32d2e;
+	color: #fff;
+}
+
+.latwaitt-confirm-actions .button.latwaitt-confirm-danger:focus {
+	box-shadow: 0 0 0 1px #fff, 0 0 0 3px #d63638;
+}
+
+/* Messages (latwaittNotice in admin.js) — WordPress's own notice, kept in view below the admin bar
+   while the page scrolls, so a message after a click far down a list is still seen. Inside a modal
+   (.inline) it stays where it is. */
+.notice.latwaitt-js-notice:not(.inline) {
+	position: sticky;
+	top: 32px;
+	z-index: 50;
+	box-shadow: 0 2px 8px rgba( 0, 0, 0, 0.12 );
+}
+
+.notice.latwaitt-js-notice p {
+	white-space: pre-line; /* Lists of failed items come one per line. */
+}
+
+@media screen and ( max-width: 782px ) {
+	.notice.latwaitt-js-notice:not(.inline) {
+		top: 46px;
+	}
+}
+
+@media screen and ( max-width: 600px ) {
+	/* The admin bar scrolls away with the page here. */
+	.notice.latwaitt-js-notice:not(.inline) {
+		top: 0;
+	}
+}

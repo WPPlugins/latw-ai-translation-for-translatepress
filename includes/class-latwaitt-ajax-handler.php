@@ -1,0 +1,713 @@
+<?php
+/**
+ * AJAX endpoints.
+ *
+ * @package LATW_AI_Translation_For_TranslatePress
+ */
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+class LATWAITT_AJAX_Handler {
+
+    /**
+     * @var LATWAITT_Security
+     */
+    private $security;
+
+    /**
+     * @var LATWAITT_Logger
+     */
+    private $logger;
+
+    public function __construct() {
+        $this->security = LATWAITT()->security;
+        $this->logger   = LATWAITT()->logger;
+
+        $this->init_hooks();
+    }
+
+    private function init_hooks() {
+        add_action('wp_ajax_latwaitt_queue_translations', array($this, 'queue_translations'));
+        add_action('wp_ajax_latwaitt_get_translation_status', array($this, 'get_translation_status'));
+        add_action('wp_ajax_latwaitt_get_stats', array($this, 'get_stats'));
+        add_action('wp_ajax_latwaitt_get_translated_posts', array($this, 'get_translated_posts'));
+        add_action('wp_ajax_latwaitt_dismiss_upgrade_banner', array($this, 'dismiss_upgrade_banner'));
+        add_action('wp_ajax_latwaitt_check_responses', array($this, 'check_responses'));
+        add_action('wp_ajax_latwaitt_cancel_translation', array($this, 'cancel_translation'));
+
+        // String translation
+        add_action('wp_ajax_latwaitt_queue_string_translations', array($this, 'queue_string_translations'));
+        add_action('wp_ajax_latwaitt_get_string_batch_details', array($this, 'get_string_batch_details'));
+
+        // Review notice
+        add_action('wp_ajax_latwaitt_dismiss_review_notice', array($this, 'dismiss_review_notice'));
+    }
+
+    /* ------------------------------------------------------------------
+     * Guards
+     * ------------------------------------------------------------------ */
+
+    /**
+     * Verify nonce + capability, or throw.
+     *
+     * @param string $method 'POST', 'GET' or 'REQUEST'.
+     * @throws Exception
+     */
+    private function authorize($method = 'POST') {
+        switch ($method) {
+            case 'GET':
+                $nonce = isset($_GET['_wpnonce']) ? sanitize_text_field(wp_unslash($_GET['_wpnonce'])) : '';
+                break;
+            case 'REQUEST':
+                $nonce = isset($_REQUEST['_wpnonce']) ? sanitize_text_field(wp_unslash($_REQUEST['_wpnonce'])) : '';
+                break;
+            default:
+                $nonce = isset($_POST['_wpnonce']) ? sanitize_text_field(wp_unslash($_POST['_wpnonce'])) : '';
+        }
+
+        if ($nonce === '' || !wp_verify_nonce($nonce, 'latwaitt_action')) {
+            throw new Exception(esc_html__('Security check failed', 'latw-ai-translation-for-translatepress'));
+        }
+
+        if (!current_user_can('manage_options')) {
+            throw new Exception(esc_html__('Permission denied', 'latw-ai-translation-for-translatepress'));
+        }
+    }
+
+    /**
+     * Fail the request with a logged message.
+     */
+    private function bail(Throwable $e, $where) {
+        if ($this->logger) {
+            $this->logger->error('AJAX ' . $where . ' error: ' . $e->getMessage(), array(
+                'where' => $e->getFile() . ':' . $e->getLine(),
+            ));
+        }
+        wp_send_json_error(array('message' => $e->getMessage()));
+    }
+
+    /* ------------------------------------------------------------------
+     * LATW Cloud
+     * ------------------------------------------------------------------ */
+
+    /**
+     * With LATW Cloud as the engine, hand what this request prepared to LATW
+     * Cloud now, so the answer can say which job it became — or, when LATW Cloud
+     * refuses it, fail the request with its reason instead of reporting success.
+     *
+     * @param string $message
+     * @return string
+     * @throws Exception When LATW Cloud did not accept the job.
+     */
+    private function with_cloud_job($message) {
+        if (!LATWAITT_Cloud::is_engine()) {
+            return $message;
+        }
+
+        $result = LATWAITT_Cloud_Outbox::flush();
+        if (!empty($result['errors'])) {
+            throw new Exception(esc_html(implode(' ', $result['errors'])));
+        }
+        if (!empty($result['job']['number'])) {
+            $message .= ' ' . sprintf(
+                /* translators: %d: job number in LATW Cloud */
+                __('Sent to LATW Cloud as job #%d.', 'latw-ai-translation-for-translatepress'),
+                (int) $result['job']['number']
+            );
+        }
+
+        return trim($message);
+    }
+
+    /**
+     * With LATW Cloud as the engine a page already waiting for it (prepared
+     * for a job started here or in its panel) is not sent again: the request
+     * is refused before anything is prepared, and the message names the pages.
+     * LATW Cloud refuses such a job too; this answers before a second queue
+     * row is written. The Pages screen disables the language's checkbox; this
+     * is the server-side half of that gate.
+     *
+     * @param array $pairs [{type, id, locale, label}]
+     * @throws Exception
+     */
+    private function refuse_items_in_cloud(array $pairs) {
+        if (!LATWAITT_Cloud::is_engine()) {
+            return;
+        }
+
+        $site = new LATWAITT_Cloud_TRP();
+        $busy = array();
+        foreach ($pairs as $pair) {
+            if ($site->in_cloud($pair['type'], $pair['id'], $pair['locale'])) {
+                $busy[] = sprintf('"%s" → %s', $pair['label'], $pair['locale']);
+            }
+        }
+        if (empty($busy)) {
+            return;
+        }
+
+        $shown = implode(', ', array_slice($busy, 0, 3));
+        if (count($busy) > 3) {
+            /* translators: %d: number of further items */
+            $shown .= ' ' . sprintf(__('and %d more', 'latw-ai-translation-for-translatepress'), count($busy) - 3);
+        }
+        throw new Exception(esc_html(sprintf(
+            /* translators: %s: pages with their target language */
+            __('Already being translated in LATW Cloud: %s. Wait until that job finishes or deselect these pages.', 'latw-ai-translation-for-translatepress'),
+            $shown
+        )));
+    }
+
+    /* ------------------------------------------------------------------
+     * Posts
+     * ------------------------------------------------------------------ */
+
+    /**
+     * Enqueue post translations.
+     */
+    public function queue_translations() {
+        try {
+            $this->authorize();
+
+            // The active engine's key, not OpenAI's: Gemini, DeepL or MyMemory
+            // may be the one selected.
+            if (!LATWAITT_LLM_Factory::has_api_key()) {
+                throw new Exception(esc_html(LATWAITT_LLM_Factory::missing_api_key_message()));
+            }
+
+            if (!LATWAITT_TRP_Service::is_trp_active()) {
+                throw new Exception(esc_html__('TranslatePress is not active.', 'latw-ai-translation-for-translatepress'));
+            }
+
+            // phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in authorize()
+            $post_ids         = isset($_POST['post_ids']) ? array_map('intval', (array) wp_unslash($_POST['post_ids'])) : array();
+            $target_languages = isset($_POST['target_languages']) ? array_map('sanitize_text_field', (array) wp_unslash($_POST['target_languages'])) : array();
+            // Passed through for parity. TranslatePress keeps a translation
+            // per string, and only strings with none are ever sent, so a
+            // page with nothing left is reported as complete, not re-sent.
+            $force_full = isset($_POST['force_full']) && absint(wp_unslash($_POST['force_full'])) === 1;
+            // phpcs:enable WordPress.Security.NonceVerification.Missing
+
+            if (empty($post_ids) || empty($target_languages)) {
+                throw new Exception(esc_html__('Invalid parameters', 'latw-ai-translation-for-translatepress'));
+            }
+
+            // force_full only matters for a page translated before: it then
+            // overrides the outdated-translation setting. A first translation
+            // sends every string either way.
+            $this->logger->info('queue_translations: request received', array(
+                'posts'      => count($post_ids),
+                'languages'  => count($target_languages),
+                'force_full' => $force_full,
+            ));
+
+            $queued_count     = 0;
+            $up_to_date_count = 0;
+            $errors           = array();
+
+            // TranslatePress keeps every page in the default language and
+            // translates it in place.
+            $source_lang = LATWAITT_TRP_Service::get_default_language();
+
+            $pairs = array();
+            foreach ($post_ids as $post_id) {
+                foreach ($target_languages as $target_lang) {
+                    if ($target_lang !== $source_lang) {
+                        $pairs[] = array('type' => (string) get_post_type($post_id), 'id' => (string) $post_id, 'locale' => $target_lang, 'label' => get_the_title($post_id));
+                    }
+                }
+            }
+            $this->refuse_items_in_cloud($pairs);
+
+            foreach ($post_ids as $post_id) {
+                foreach ($target_languages as $target_lang) {
+                    if ($target_lang === $source_lang) {
+                        continue;
+                    }
+
+                    $queue_ids = LATWAITT_TRP_Service::dispatch_page_translation($post_id, $target_lang, $source_lang, 'on-demand', $force_full);
+
+                    if (is_wp_error($queue_ids)) {
+                        $code = $queue_ids->get_error_code();
+                        $this->logger->error('Error dispatching ' . $post_id . ' -> ' . $target_lang . ': [' . $code . '] ' . $queue_ids->get_error_message());
+
+                        if ($code === 'trp_missing') {
+                            throw new Exception(esc_html($queue_ids->get_error_message()));
+                        }
+
+                        $errors[] = $queue_ids->get_error_message();
+                        continue;
+                    }
+
+                    if (LATWAITT_TRP_Service::$last_up_to_date) {
+                        $up_to_date_count++;
+                        continue;
+                    }
+
+                    $queued_count += count($queue_ids);
+                }
+            }
+
+            if ($queued_count === 0 && $up_to_date_count > 0) {
+                // Nothing was prepared for LATW Cloud, but a page that failed
+                // further down may still have left a row in the outbox.
+                $this->with_cloud_job('');
+
+                wp_send_json_success(array(
+                    'message' => sprintf(
+                        /* translators: %d: Number of translations that needed no update */
+                        _n('%d translation was already complete — nothing was left to translate.', '%d translations were already complete — nothing was left to translate.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
+                        $up_to_date_count
+                    ),
+                    'queued_count'     => 0,
+                    'up_to_date_count' => $up_to_date_count,
+                    'errors'           => array_values(array_unique($errors)),
+                ));
+            }
+
+            if ($queued_count === 0) {
+                throw new Exception(esc_html(
+                    !empty($errors)
+                        ? implode('; ', array_unique($errors))
+                        : __('No translations were queued. Please check the logs for details.', 'latw-ai-translation-for-translatepress')
+                ));
+            }
+
+            $this->logger->info('Total queued: ' . $queued_count . ', already up to date: ' . $up_to_date_count);
+
+            $message = sprintf(
+                /* translators: %d: Number of translations added to queue */
+                _n('%d translation added to queue.', '%d translations added to queue.', $queued_count, 'latw-ai-translation-for-translatepress'),
+                $queued_count
+            );
+
+            if ($up_to_date_count > 0) {
+                $message .= ' ' . sprintf(
+                    /* translators: %d: Number of translations that needed no update */
+                    _n('%d was already complete and was skipped.', '%d were already complete and were skipped.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
+                    $up_to_date_count
+                );
+            }
+
+            $message = $this->with_cloud_job($message);
+
+            wp_send_json_success(array(
+                'message'          => $message,
+                'queued_count'     => $queued_count,
+                'up_to_date_count' => $up_to_date_count,
+                'errors'           => array_values(array_unique($errors)),
+            ));
+
+        } catch (Throwable $e) {
+            $this->bail($e, 'queue_translations');
+        }
+    }
+
+    /* ------------------------------------------------------------------
+     * Pages
+     * ------------------------------------------------------------------ */
+
+    /**
+     * Posts of one post type with new text since they were translated, for
+     * the "Update Translations" picker on the Pages screen.
+     */
+    public function get_translated_posts() {
+        try {
+            $this->authorize();
+
+            // phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in authorize()
+            $post_type = isset($_POST['post_type']) ? sanitize_text_field(wp_unslash($_POST['post_type'])) : '';
+            $page      = isset($_POST['page']) ? max(1, intval($_POST['page'])) : 1;
+            $per_page  = isset($_POST['per_page']) ? max(1, min(100, intval($_POST['per_page']))) : 20;
+            $search    = isset($_POST['search']) ? sanitize_text_field(wp_unslash($_POST['search'])) : '';
+            // phpcs:enable WordPress.Security.NonceVerification.Missing
+
+            if ($post_type === '' || !LATWAITT_TRP_Service::is_translated_post_type($post_type)) {
+                throw new Exception(esc_html__('Invalid post type', 'latw-ai-translation-for-translatepress'));
+            }
+
+            $target_languages = get_option('latwaitt_target_languages', array());
+
+            if (empty($target_languages)) {
+                throw new Exception(esc_html__('No target languages configured', 'latw-ai-translation-for-translatepress'));
+            }
+
+            $result = LATWAITT()->admin->get_translated_posts_for_modal($post_type, $target_languages, $page, $per_page, $search);
+
+            wp_send_json_success(array_merge($result, array(
+                'active_languages' => LATWAITT_TRP_Service::get_active_languages(),
+            )));
+
+        } catch (Throwable $e) {
+            $this->bail($e, 'get_translated_posts');
+        }
+    }
+
+    /* ------------------------------------------------------------------
+     * Strings
+     * ------------------------------------------------------------------ */
+
+    /**
+     * Enqueue a string batch per target language.
+     */
+    public function queue_string_translations() {
+        try {
+            $this->authorize();
+
+            if (!LATWAITT_String_Translator::is_st_active()) {
+                throw new Exception(esc_html__('TranslatePress is not active.', 'latw-ai-translation-for-translatepress'));
+            }
+
+            // The active engine's key, not OpenAI's: Gemini, DeepL or MyMemory
+            // may be the one selected.
+            if (!LATWAITT_LLM_Factory::has_api_key()) {
+                throw new Exception(esc_html(LATWAITT_LLM_Factory::missing_api_key_message()));
+            }
+
+            // phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in authorize()
+            $string_ids = isset($_POST['string_ids']) ? array_map('sanitize_text_field', (array) wp_unslash($_POST['string_ids'])) : array();
+            $raw_langs  = isset($_POST['target_langs'])
+                ? array_map('sanitize_text_field', (array) wp_unslash($_POST['target_langs']))
+                : (isset($_POST['target_languages']) ? array_map('sanitize_text_field', (array) wp_unslash($_POST['target_languages'])) : array());
+            // phpcs:enable WordPress.Security.NonceVerification.Missing
+
+            $target_langs = array_values(array_unique($raw_langs));
+            $string_ids   = array_values(array_unique(array_filter($string_ids)));
+
+            $this->logger->info('queue_string_translations called', array(
+                'string_ids_count' => count($string_ids),
+                'target_langs'     => $target_langs,
+            ));
+
+            if (empty($string_ids) || empty($target_langs)) {
+                throw new Exception(esc_html__('No strings or target languages selected.', 'latw-ai-translation-for-translatepress'));
+            }
+
+            $strings = LATWAITT_String_Translator::get_strings_by_ids($string_ids);
+            if (empty($strings)) {
+                throw new Exception(esc_html__('No matching strings found.', 'latw-ai-translation-for-translatepress'));
+            }
+
+            // The source language depends on the kind of string (the default
+            // language for page strings, en_US for gettext); the translator
+            // works it out per string and skips a target equal to it.
+            $created = array();
+            $errors  = array();
+
+            foreach ($target_langs as $target_lang) {
+                $result = LATWAITT_String_Translator::dispatch_string_translation(
+                    array_keys($strings),
+                    '',
+                    $target_lang
+                );
+
+                if (is_wp_error($result)) {
+                    $this->logger->error('Error dispatching string batch', array(
+                        'target_lang' => $target_lang,
+                        'error'       => $result->get_error_message(),
+                    ));
+                    $errors[] = $result->get_error_message();
+                    continue;
+                }
+
+                foreach ($result as $queue_id) {
+                    $created[] = (int) $queue_id;
+                }
+            }
+
+            if (empty($created)) {
+                throw new Exception(esc_html(
+                    !empty($errors) ? implode('; ', $errors) : __('Nothing was queued.', 'latw-ai-translation-for-translatepress')
+                ));
+            }
+
+            wp_send_json_success(array(
+                'message' => $this->with_cloud_job(sprintf(
+                    /* translators: %d: number of batches */
+                    _n('%d batch queued.', '%d batches queued.', count($created), 'latw-ai-translation-for-translatepress'),
+                    count($created)
+                )),
+                'translation_ids' => $created,
+                'errors'          => $errors,
+            ));
+
+        } catch (Throwable $e) {
+            $this->bail($e, 'queue_string_translations');
+        }
+    }
+
+    /**
+     * Contents of one string batch, for the details modal.
+     */
+    public function get_string_batch_details() {
+        try {
+            $this->authorize('REQUEST');
+
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- verified in authorize()
+            $translation_id = isset($_REQUEST['translation_id']) ? intval(wp_unslash($_REQUEST['translation_id'])) : 0;
+            if ($translation_id <= 0) {
+                throw new Exception(esc_html__('Invalid translation ID', 'latw-ai-translation-for-translatepress'));
+            }
+
+            $row = LATWAITT_Database::get_translation($translation_id);
+            if (!$row || !LATWAITT_Queue::is_string_job($row['element_type'] ?? '')) {
+                throw new Exception(esc_html__('Translation not found or not a string batch', 'latw-ai-translation-for-translatepress'));
+            }
+
+            $source_strings = array();
+            if (!empty($row['source_strings_json'])) {
+                $decoded = json_decode($row['source_strings_json'], true);
+                if (is_array($decoded)) {
+                    $source_strings = $decoded;
+                }
+            }
+
+            $response = array();
+            if (!empty($row['response_data'])) {
+                $decoded = json_decode($row['response_data'], true);
+                if (is_array($decoded)) {
+                    $response = $decoded;
+                }
+            }
+
+            $target_lang = $row['target_lang'];
+            $type        = $row['element_type'] === 'trp_gettext_job' ? LATWAITT_String_Translator::TYPE_GETTEXT : LATWAITT_String_Translator::TYPE_REGULAR;
+            $items       = array();
+
+            foreach ($source_strings as $key => $descriptor) {
+                $id     = isset($descriptor['ref']) ? (string) $descriptor['ref'] : (string) $key;
+                $source = isset($descriptor['data']) ? (string) $descriptor['data'] : (is_scalar($descriptor) ? (string) $descriptor : '');
+                $hint   = isset($descriptor['hint']) ? (string) $descriptor['hint'] : '';
+
+                // Prefer the model's answer; fall back to what TranslatePress has.
+                $translated = null;
+                if (isset($response[$key]) && is_scalar($response[$key])) {
+                    $translated = (string) $response[$key];
+                } elseif ($source !== '') {
+                    $stored = LATWAITT_String_Translator::get_translation($source, $target_lang, $type);
+                    if ($stored !== '') {
+                        $translated = $stored;
+                    }
+                }
+
+                $items[] = array(
+                    'id'               => $id,
+                    'name'             => $hint,
+                    'context'          => $type === LATWAITT_String_Translator::TYPE_GETTEXT ? __('Gettext', 'latw-ai-translation-for-translatepress') : __('Page content', 'latw-ai-translation-for-translatepress'),
+                    'source_language'  => $row['source_lang'],
+                    'source_value'     => $source,
+                    'translated_value' => $translated,
+                );
+            }
+
+            wp_send_json_success(array(
+                'translation_id' => $translation_id,
+                'status'         => $row['status'],
+                'source_lang'    => $row['source_lang'],
+                'target_lang'    => $target_lang,
+                'items'          => $items,
+            ));
+
+        } catch (Throwable $e) {
+            $this->bail($e, 'get_string_batch_details');
+        }
+    }
+
+    /* ------------------------------------------------------------------
+     * Queue control & stats
+     * ------------------------------------------------------------------ */
+
+    public function get_translation_status() {
+        try {
+            $this->authorize('GET');
+
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- verified in authorize()
+            $translation_id = isset($_GET['translation_id']) ? intval(wp_unslash($_GET['translation_id'])) : 0;
+            if (empty($translation_id)) {
+                throw new Exception(esc_html__('Invalid translation ID', 'latw-ai-translation-for-translatepress'));
+            }
+
+            $translation = LATWAITT_Database::get_translation($translation_id);
+            if (!$translation) {
+                throw new Exception(esc_html__('Translation not found', 'latw-ai-translation-for-translatepress'));
+            }
+
+            wp_send_json_success($translation);
+
+        } catch (Throwable $e) {
+            $this->bail($e, 'get_translation_status');
+        }
+    }
+
+    public function get_stats() {
+        try {
+            $this->authorize('GET');
+
+            // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- verified in authorize()
+            $days = isset($_GET['days']) ? intval(wp_unslash($_GET['days'])) : 30;
+
+            wp_send_json_success(LATWAITT_Database::get_stats($days));
+
+        } catch (Throwable $e) {
+            $this->bail($e, 'get_stats');
+        }
+    }
+
+    /**
+     * Run the response checker on demand (for hosts without a working cron).
+     */
+    public function check_responses() {
+        try {
+            $this->authorize();
+
+            $this->logger->info('Manual check responses triggered by user');
+
+            LATWAITT()->response_checker->check_all_pending_responses();
+
+            $still_pending = LATWAITT_Database::get_translations_by_response_status(
+                array('queued', 'in_progress'),
+                1000
+            );
+            $pending_count = count($still_pending);
+
+            wp_send_json_success(array(
+                'message' => $pending_count > 0
+                    ? sprintf(
+                        /* translators: %d: number of responses still pending */
+                        __('Check completed. %d response(s) still pending.', 'latw-ai-translation-for-translatepress'),
+                        $pending_count
+                    )
+                    : __('Check completed. No pending responses.', 'latw-ai-translation-for-translatepress'),
+                'pending_count' => $pending_count,
+            ));
+
+        } catch (Throwable $e) {
+            $this->bail($e, 'check_responses');
+        }
+    }
+
+    /**
+     * Cancel a queued translation.
+     *
+     * There is no external job to cancel — TranslatePress has no job
+     * pipeline — so this only has to flip our own row. A row waiting for
+     * LATW Cloud is the exception: LATW Cloud is told first.
+     */
+    public function cancel_translation() {
+        try {
+            $this->authorize();
+
+            // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in authorize()
+            $translation_id = isset($_POST['translation_id']) ? intval(wp_unslash($_POST['translation_id'])) : 0;
+            if ($translation_id <= 0) {
+                throw new Exception(esc_html__('Invalid translation ID', 'latw-ai-translation-for-translatepress'));
+            }
+
+            $translation = LATWAITT_Database::get_translation($translation_id);
+            if (!$translation) {
+                throw new Exception(esc_html__('Translation not found', 'latw-ai-translation-for-translatepress'));
+            }
+
+            $status = $translation['status'];
+
+            if (in_array($status, array('checking', 'saving'), true)) {
+                throw new Exception(esc_html__('Translation is already being processed and cannot be cancelled', 'latw-ai-translation-for-translatepress'));
+            }
+
+            if (in_array($status, array('completed', 'failed'), true)) {
+                throw new Exception(esc_html__('Translation has already finished', 'latw-ai-translation-for-translatepress'));
+            }
+
+            // Waiting for LATW Cloud: it is told first — otherwise it would ask
+            // for the item again and this site would prepare it anew. Only when
+            // LATW Cloud no longer works for this site is the row cancelled
+            // here alone.
+            if ($status === 'cloud' && LATWAITT_Response_Checker::is_cloud_row($translation)) {
+                $pair = LATWAITT_Cloud_TRP::pair_of_row($translation);
+                $sent = $pair ? LATWAITT()->cloud->client->cancel_items(array($pair)) : null;
+                // LATW Cloud refuses a translation it already sends to the AI: it is finished,
+                // written here and billed, so the row stays and its message says why.
+                if (is_wp_error($sent) && $sent->get_error_code() === 'item_in_progress') {
+                    throw new Exception(esc_html($sent->get_error_message()));
+                }
+                if (is_wp_error($sent) && !in_array($sent->get_error_code(), array('not_connected', 'secret_unreadable', 'unknown_key', 'site_disconnected', 'http_404'), true)) {
+                    throw new Exception(esc_html(sprintf(
+                        /* translators: %s: reason given by LATW Cloud */
+                        __('LATW Cloud could not be told to stop this translation, so it was not cancelled: %s', 'latw-ai-translation-for-translatepress'),
+                        $sent->get_error_message()
+                    )));
+                }
+                $this->logger->info('Cancel sent to LATW Cloud', array(
+                    'translation_id' => $translation_id,
+                    'cancelled'      => is_array($sent) && isset($sent['cancelled']) ? (int) $sent['cancelled'] : 0,
+                    'error'          => is_wp_error($sent) ? $sent->get_error_code() : null,
+                ));
+            }
+
+            LATWAITT_Database::update_translation($translation_id, array(
+                'status'        => 'cancelled',
+                'error_message' => 'Cancelled by user',
+            ));
+
+            $this->logger->info('Translation cancelled', array('translation_id' => $translation_id));
+
+            wp_send_json_success(array(
+                'message' => __('Translation cancelled', 'latw-ai-translation-for-translatepress'),
+            ));
+
+        } catch (Throwable $e) {
+            $this->bail($e, 'cancel_translation');
+        }
+    }
+
+    public function dismiss_upgrade_banner() {
+        try {
+            $this->authorize();
+
+            update_option('latwaitt_upgrade_banner_dismissed_at', time());
+
+            wp_send_json_success(array(
+                'message' => __('Banner dismissed', 'latw-ai-translation-for-translatepress'),
+            ));
+
+        } catch (Throwable $e) {
+            $this->bail($e, 'dismiss_upgrade_banner');
+        }
+    }
+
+    /**
+     * Record a review-notice dismissal.
+     *
+     * 'later' hides the current milestone until the next one falls due;
+     * 'never' stops the notices for good.
+     */
+    public function dismiss_review_notice() {
+        try {
+            $this->authorize();
+
+            if (!class_exists('LATWAITT_Review_Notice')) {
+                throw new Exception(esc_html('Review notice is not available.'));
+            }
+
+            // phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in authorize()
+            $stage = isset($_POST['stage']) ? absint(wp_unslash($_POST['stage'])) : 0;
+            $mode  = isset($_POST['mode']) ? sanitize_text_field(wp_unslash($_POST['mode'])) : 'later';
+            // phpcs:enable WordPress.Security.NonceVerification.Missing
+
+            if (!in_array($mode, array('later', 'never'), true)) {
+                $mode = 'later';
+            }
+
+            LATWAITT_Review_Notice::dismiss($stage, $mode);
+
+            wp_send_json_success(array(
+                'message' => __('Notice dismissed', 'latw-ai-translation-for-translatepress'),
+            ));
+
+        } catch (Throwable $e) {
+            $this->bail($e, 'dismiss_review_notice');
+        }
+    }
+}

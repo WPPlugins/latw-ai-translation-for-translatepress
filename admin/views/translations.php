@@ -1,0 +1,406 @@
+<?php
+/**
+ * Pages screen: one tab per post type, listing every post TranslatePress has
+ * collected strings from, with how many are still untranslated per language.
+ *
+ * @package LATW_AI_Translation_For_TranslatePress
+ */
+
+if (!defined('ABSPATH')) {
+    exit;
+}
+
+$latwaitt_freemium = LATWAITT()->freemium;
+
+/**
+ * How many columns the table below has.
+ *
+ * Only the empty-state row needs the number, to span the whole width. An
+ * extension that adds a column through latwaitt_translations_table_header
+ * adds one here too, or the "no posts found" row comes up short.
+ *
+ * @param int $count
+ */
+$latwaitt_colspan = (int) apply_filters('latwaitt_translations_column_count', 6);
+
+$latwaitt_tab_data    = $latwaitt_current_tab_data;
+$latwaitt_rows        = ($latwaitt_tab_data && !empty($latwaitt_tab_data['posts'])) ? $latwaitt_tab_data['posts'] : array();
+$latwaitt_total       = $latwaitt_tab_data ? (int) $latwaitt_tab_data['total_posts'] : 0;
+$latwaitt_total_pages = $latwaitt_tab_data ? max(1, (int) $latwaitt_tab_data['total_pages']) : 1;
+
+$latwaitt_has_filters = ($latwaitt_filter_status !== '' || $latwaitt_filter_author > 0 || $latwaitt_filter_cat > 0 || $latwaitt_filter_tag > 0);
+
+// Every pagination link keeps the current tab, page size and active filters.
+$latwaitt_page_url = function ($latwaitt_target_page) use (
+    $latwaitt_current_tab, $latwaitt_per_page, $latwaitt_search_query,
+    $latwaitt_filter_status, $latwaitt_filter_author, $latwaitt_filter_cat, $latwaitt_filter_tag
+) {
+    $args = array(
+        'page'     => 'latwaitt-translations',
+        'tab'      => $latwaitt_current_tab,
+        'per_page' => $latwaitt_per_page,
+        'paged'    => (int) $latwaitt_target_page,
+    );
+    if ($latwaitt_search_query !== '')  $args['s']             = $latwaitt_search_query;
+    if ($latwaitt_filter_status !== '') $args['filter_status'] = $latwaitt_filter_status;
+    if ($latwaitt_filter_author > 0)    $args['filter_author'] = $latwaitt_filter_author;
+    if ($latwaitt_filter_cat > 0)       $args['filter_cat']    = $latwaitt_filter_cat;
+    if ($latwaitt_filter_tag > 0)       $args['filter_tag']    = $latwaitt_filter_tag;
+
+    return add_query_arg($args, admin_url('admin.php'));
+};
+
+$latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
+    $latwaitt_total, $latwaitt_total_pages, $latwaitt_current_page, $latwaitt_per_page, $latwaitt_page_url
+) {
+    $latwaitt_pg_total       = $latwaitt_total;
+    $latwaitt_pg_total_pages = $latwaitt_total_pages;
+    $latwaitt_pg_paged       = $latwaitt_current_page;
+    $latwaitt_pg_per_page    = $latwaitt_per_page;
+    $latwaitt_pg_url         = $latwaitt_page_url;
+    $latwaitt_pg_show_size   = $latwaitt_show_size;
+    $latwaitt_pg_form_id     = 'latwaitt-filter-form';
+
+    include LATWAITT_PLUGIN_DIR . 'admin/views/partials/pagination.php';
+};
+?>
+<div class="wrap">
+    <h1 class="wp-heading-inline"><?php echo wp_kses_post(LATWAITT_Admin::logo_html()); ?><?php esc_html_e('Pages', 'latw-ai-translation-for-translatepress'); ?></h1>
+
+    <?php
+    // The id keeps its old name: pro.js and the admin.js handlers key off it.
+    ?>
+    <button type="button" class="page-title-action" id="latwaitt-translate-again-btn">
+        <span class="dashicons dashicons-update" style="vertical-align: middle; margin-top: -2px;"></span>
+        <?php esc_html_e('Update Translations', 'latw-ai-translation-for-translatepress'); ?>
+    </button>
+
+    <?php if (get_option('latwaitt_manual_check_responses') === 'yes'): ?>
+    <button type="button" class="page-title-action" id="latwaitt-check-responses-btn">
+        <span class="dashicons dashicons-search" style="vertical-align: middle; margin-top: -2px;"></span>
+        <?php esc_html_e('Check Responses', 'latw-ai-translation-for-translatepress'); ?>
+    </button>
+    <?php endif; ?>
+
+    <hr class="wp-header-end">
+
+    <?php echo wp_kses_post($latwaitt_freemium->get_upgrade_banner_html()); ?>
+
+    <?php if (empty($latwaitt_target_languages)): ?>
+        <div class="notice notice-warning">
+            <p>
+                <?php esc_html_e('No target languages configured. Please configure target languages in', 'latw-ai-translation-for-translatepress'); ?>
+                <a href="<?php echo esc_url(admin_url('admin.php?page=latwaitt-settings')); ?>"><?php esc_html_e('Settings', 'latw-ai-translation-for-translatepress'); ?></a>
+            </p>
+        </div>
+    <?php else: ?>
+
+        <!-- Active Queue (shared partial) -->
+        <?php
+        $latwaitt_queue_base_url = add_query_arg(array(
+            'tab'      => $latwaitt_current_tab,
+            'paged'    => $latwaitt_current_page,
+            'per_page' => $latwaitt_per_page,
+            's'        => $latwaitt_search_query,
+        ), $latwaitt_base_url);
+        include LATWAITT_PLUGIN_DIR . 'admin/views/partials/queue-table.php';
+        ?>
+
+        <?php if (empty($latwaitt_post_types)): ?>
+        <div class="notice notice-info">
+            <p><?php esc_html_e('No translatable content found.', 'latw-ai-translation-for-translatepress'); ?></p>
+        </div>
+        <?php else: ?>
+
+        <!-- Tabs Navigation -->
+        <nav class="nav-tab-wrapper wp-clearfix">
+            <?php foreach ($latwaitt_post_types as $latwaitt_pt): ?>
+                <a href="<?php echo esc_url(add_query_arg(array('page' => 'latwaitt-translations', 'tab' => $latwaitt_pt['name']), admin_url('admin.php'))); ?>"
+                   class="nav-tab <?php echo ($latwaitt_current_tab === $latwaitt_pt['name']) ? 'nav-tab-active' : ''; ?>">
+                    <?php echo esc_html($latwaitt_pt['label']); ?>
+                    <span class="count">(<?php echo esc_html(number_format_i18n($latwaitt_pt['count'])); ?>)</span>
+                </a>
+            <?php endforeach; ?>
+        </nav>
+
+        <div class="latwaitt-translations-panel">
+
+            <!-- Filter bar + pagination -->
+            <div class="tablenav top">
+                <div class="alignleft actions latwaitt-filter-actions">
+                    <form method="get" id="latwaitt-filter-form" class="latwaitt-filter-form">
+                        <input type="hidden" name="page" value="latwaitt-translations">
+                        <input type="hidden" name="tab" value="<?php echo esc_attr($latwaitt_current_tab); ?>">
+
+                        <?php
+                        /**
+                         * Buttons that act on the table as a whole.
+                         *
+                         * Empty here: this plugin starts a translation from a
+                         * row's own Actions column, so it has nothing to put
+                         * beside the search box. The add-on's Translate
+                         * Selected lives here.
+                         *
+                         * @param string $post_type The tab being listed.
+                         */
+                        do_action('latwaitt_translations_table_actions', $latwaitt_current_tab);
+                        ?>
+
+                        <label class="screen-reader-text" for="latwaitt-post-search"><?php esc_html_e('Search', 'latw-ai-translation-for-translatepress'); ?></label>
+                        <input type="search" id="latwaitt-post-search" name="s" value="<?php echo esc_attr($latwaitt_search_query); ?>" placeholder="<?php esc_attr_e('Search by title…', 'latw-ai-translation-for-translatepress'); ?>">
+                        <input type="submit" class="button" value="<?php esc_attr_e('Search', 'latw-ai-translation-for-translatepress'); ?>">
+
+                        <label class="screen-reader-text" for="latwaitt-filter-status"><?php esc_html_e('Status:', 'latw-ai-translation-for-translatepress'); ?></label>
+                        <select name="filter_status" id="latwaitt-filter-status" onchange="this.form.submit()">
+                            <option value=""><?php esc_html_e('All Statuses', 'latw-ai-translation-for-translatepress'); ?></option>
+                            <option value="publish" <?php selected($latwaitt_filter_status, 'publish'); ?>><?php esc_html_e('Published', 'latw-ai-translation-for-translatepress'); ?></option>
+                            <option value="draft" <?php selected($latwaitt_filter_status, 'draft'); ?>><?php esc_html_e('Draft', 'latw-ai-translation-for-translatepress'); ?></option>
+                        </select>
+
+                        <?php if (!empty($latwaitt_filter_authors)): ?>
+                        <label class="screen-reader-text" for="latwaitt-filter-author"><?php esc_html_e('Author:', 'latw-ai-translation-for-translatepress'); ?></label>
+                        <select name="filter_author" id="latwaitt-filter-author" onchange="this.form.submit()">
+                            <option value=""><?php esc_html_e('All Authors', 'latw-ai-translation-for-translatepress'); ?></option>
+                            <?php foreach ($latwaitt_filter_authors as $latwaitt_fauthor): ?>
+                            <option value="<?php echo esc_attr($latwaitt_fauthor->ID); ?>" <?php selected($latwaitt_filter_author, $latwaitt_fauthor->ID); ?>>
+                                <?php echo esc_html($latwaitt_fauthor->display_name); ?>
+                            </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <?php endif; ?>
+
+                        <?php if ($latwaitt_pt_supports_cat && !empty($latwaitt_filter_categories)): ?>
+                        <label class="screen-reader-text" for="latwaitt-filter-cat"><?php esc_html_e('Category:', 'latw-ai-translation-for-translatepress'); ?></label>
+                        <select name="filter_cat" id="latwaitt-filter-cat" onchange="this.form.submit()">
+                            <option value=""><?php esc_html_e('All Categories', 'latw-ai-translation-for-translatepress'); ?></option>
+                            <?php foreach ($latwaitt_filter_categories as $latwaitt_fcat): ?>
+                            <option value="<?php echo esc_attr($latwaitt_fcat->term_id); ?>" <?php selected($latwaitt_filter_cat, $latwaitt_fcat->term_id); ?>>
+                                <?php echo esc_html($latwaitt_fcat->name); ?>
+                            </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <?php endif; ?>
+
+                        <?php if ($latwaitt_pt_supports_tag && !empty($latwaitt_filter_tags)): ?>
+                        <label class="screen-reader-text" for="latwaitt-filter-tag"><?php esc_html_e('Tag:', 'latw-ai-translation-for-translatepress'); ?></label>
+                        <select name="filter_tag" id="latwaitt-filter-tag" onchange="this.form.submit()">
+                            <option value=""><?php esc_html_e('All Tags', 'latw-ai-translation-for-translatepress'); ?></option>
+                            <?php foreach ($latwaitt_filter_tags as $latwaitt_ftag): ?>
+                            <option value="<?php echo esc_attr($latwaitt_ftag->term_id); ?>" <?php selected($latwaitt_filter_tag, $latwaitt_ftag->term_id); ?>>
+                                <?php echo esc_html($latwaitt_ftag->name); ?>
+                            </option>
+                            <?php endforeach; ?>
+                        </select>
+                        <?php endif; ?>
+
+                        <?php if ($latwaitt_has_filters || $latwaitt_search_query !== ''): ?>
+                        <a href="<?php echo esc_url(add_query_arg(array('page' => 'latwaitt-translations', 'tab' => $latwaitt_current_tab), admin_url('admin.php'))); ?>" class="button latwaitt-clear-filters">
+                            <?php esc_html_e('Clear Filters', 'latw-ai-translation-for-translatepress'); ?>
+                        </a>
+                        <?php endif; ?>
+                    </form>
+                </div>
+
+                <?php $latwaitt_render_pagination(); ?>
+                <br class="clear">
+            </div>
+
+            <!-- Posts Table -->
+            <table class="wp-list-table widefat fixed striped posts">
+                <thead>
+                    <tr>
+                        <?php
+                        /**
+                         * Column headers before the core's own.
+                         *
+                         * Anything printed here needs a matching cell on
+                         * latwaitt_translations_table_row and a bump to
+                         * latwaitt_translations_column_count, or the table
+                         * goes out of step with itself.
+                         *
+                         * @param string $post_type The tab being listed.
+                         */
+                        do_action('latwaitt_translations_table_header', $latwaitt_current_tab);
+                        ?>
+                        <th scope="col" class="manage-column column-title column-primary"><?php esc_html_e('Title', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <th scope="col" class="manage-column column-status"><?php esc_html_e('Status', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <th scope="col" class="manage-column column-source-lang"><?php esc_html_e('Source Language', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <th scope="col" class="manage-column column-langs"><?php esc_html_e('Languages', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <th scope="col" class="manage-column column-date"><?php esc_html_e('Last Modified', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <th scope="col" class="manage-column column-actions"><?php esc_html_e('Actions', 'latw-ai-translation-for-translatepress'); ?></th>
+                    </tr>
+                </thead>
+                <tbody id="the-list">
+                    <?php if (empty($latwaitt_rows)): ?>
+                    <tr class="no-items">
+                        <td class="colspanchange" colspan="<?php echo esc_attr($latwaitt_colspan); ?>">
+                            <?php if ($latwaitt_search_query !== '' || $latwaitt_has_filters): ?>
+                                <?php esc_html_e('No posts found matching the applied filters.', 'latw-ai-translation-for-translatepress'); ?>
+                            <?php else: ?>
+                                <?php esc_html_e('There is no published content of this type yet.', 'latw-ai-translation-for-translatepress'); ?>
+                            <?php endif; ?>
+                        </td>
+                    </tr>
+                    <?php else: ?>
+                    <?php foreach ($latwaitt_rows as $latwaitt_post): ?>
+                    <?php
+                    $latwaitt_blocked = !empty($latwaitt_post['blocked_builder']) ? $latwaitt_post['blocked_builder'] : '';
+
+                    // Something to send: a language with text left and no job
+                    // already on it. Mirrors the language cell's checkboxes.
+                    $latwaitt_has_work = false;
+                    foreach ($latwaitt_post['langs'] as $latwaitt_row_lang) {
+                        if ($latwaitt_row_lang['state'] !== 'translated' && $latwaitt_row_lang['queue_status'] === '') {
+                            $latwaitt_has_work = true;
+                            break;
+                        }
+                    }
+                    ?>
+                    <tr data-post-id="<?php echo esc_attr($latwaitt_post['id']); ?>"<?php echo $latwaitt_blocked !== '' ? ' class="latwaitt-row-blocked"' : ''; ?>>
+                        <?php
+                        /**
+                         * Cells before the core's own, one per added column.
+                         *
+                         * $blocked is kept for the add-on, which honours it:
+                         * a post the plugin cannot translate. TranslatePress
+                         * works on the rendered page, so no page builder is
+                         * out of reach and it is always ''.
+                         *
+                         * @param array  $post      The row being rendered.
+                         * @param string $post_type The tab being listed.
+                         * @param string $blocked   Unsupported builder, or ''.
+                         */
+                        do_action('latwaitt_translations_table_row', $latwaitt_post, $latwaitt_current_tab, $latwaitt_blocked);
+                        ?>
+                        <td class="title column-title column-primary" data-colname="<?php esc_attr_e('Title', 'latw-ai-translation-for-translatepress'); ?>">
+                            <strong>
+                                <a href="<?php echo esc_url(get_edit_post_link($latwaitt_post['id'])); ?>" class="row-title">
+                                    <?php echo esc_html($latwaitt_post['title']); ?>
+                                </a>
+                            </strong>
+                            <div class="row-actions">
+                                <span class="edit">
+                                    <a href="<?php echo esc_url(get_edit_post_link($latwaitt_post['id'])); ?>"><?php esc_html_e('Edit', 'latw-ai-translation-for-translatepress'); ?></a> |
+                                </span>
+                                <span class="view">
+                                    <a href="<?php echo esc_url(get_permalink($latwaitt_post['id'])); ?>" target="_blank"><?php esc_html_e('View', 'latw-ai-translation-for-translatepress'); ?></a>
+                                </span>
+                            </div>
+                        </td>
+                        <td class="status column-status" data-colname="<?php esc_attr_e('Status', 'latw-ai-translation-for-translatepress'); ?>">
+                            <?php if ($latwaitt_post['status'] === 'publish'): ?>
+                                <span class="latwaitt-post-status latwaitt-post-status-publish">● <?php esc_html_e('Published', 'latw-ai-translation-for-translatepress'); ?></span>
+                            <?php else: ?>
+                                <span class="latwaitt-post-status latwaitt-post-status-draft">● <?php esc_html_e('Draft', 'latw-ai-translation-for-translatepress'); ?></span>
+                            <?php endif; ?>
+                        </td>
+                        <td class="source-lang column-source-lang" data-colname="<?php esc_attr_e('Source Language', 'latw-ai-translation-for-translatepress'); ?>">
+                            <?php
+                            echo esc_html(isset($latwaitt_active_languages[$latwaitt_post['source_lang']])
+                                ? $latwaitt_active_languages[$latwaitt_post['source_lang']]['native_name']
+                                : $latwaitt_post['source_lang']);
+                            ?>
+                        </td>
+                        <td class="langs column-langs" data-colname="<?php esc_attr_e('Languages', 'latw-ai-translation-for-translatepress'); ?>">
+                            <?php
+                            $latwaitt_lc_object_id = $latwaitt_post['id'];
+                            $latwaitt_lc_langs     = $latwaitt_post['langs'];
+                            $latwaitt_lc_cb_class  = 'latwaitt-select-lang';
+                            $latwaitt_lc_all_class = 'latwaitt-select-all-langs';
+                            $latwaitt_lc_blocked   = $latwaitt_blocked;
+                            include LATWAITT_PLUGIN_DIR . 'admin/views/partials/language-cell.php';
+                            ?>
+                        </td>
+                        <td class="date column-date" data-colname="<?php esc_attr_e('Last Modified', 'latw-ai-translation-for-translatepress'); ?>">
+                            <?php echo esc_html(wp_date('Y-m-d H:i', strtotime($latwaitt_post['modified']))); ?>
+                        </td>
+                        <td class="actions column-actions" data-colname="<?php esc_attr_e('Actions', 'latw-ai-translation-for-translatepress'); ?>">
+                            <button type="button" class="button latwaitt-translate-single" data-post-id="<?php echo esc_attr($latwaitt_post['id']); ?>"
+                                    <?php disabled($latwaitt_blocked !== '' || !$latwaitt_has_work); ?>>
+                                <span class="dashicons dashicons-translation"></span>
+                                <?php esc_html_e('Translate', 'latw-ai-translation-for-translatepress'); ?>
+                            </button>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                    <?php endif; ?>
+                </tbody>
+            </table>
+
+            <div class="tablenav bottom">
+                <?php $latwaitt_render_pagination(false); ?>
+                <br class="clear">
+            </div>
+
+        </div>
+
+        <?php endif; ?>
+    <?php endif; ?>
+
+    <?php
+    echo wp_kses_post($latwaitt_freemium->get_pro_feature_notice_html(
+        __('Make the translation job faster and more effective. The Pro version turns this page into a bulk workflow.', 'latw-ai-translation-for-translatepress'),
+        array(
+            __('Batch processing — select hundreds of posts at once and let them translate in parallel in the background, instead of going item by item.', 'latw-ai-translation-for-translatepress'),
+            __('Automatic translation — new text is translated as TranslatePress collects it, within a daily limit you set, without opening this screen.', 'latw-ai-translation-for-translatepress'),
+        )
+    ));
+    ?>
+</div>
+
+<!-- Update Translations Modal -->
+<div id="latwaitt-translate-again-modal" class="latwaitt-modal" style="display: none;">
+    <div class="latwaitt-modal-overlay"></div>
+    <div class="latwaitt-modal-content">
+        <div class="latwaitt-modal-header">
+            <h2><?php esc_html_e('Update Translations', 'latw-ai-translation-for-translatepress'); ?></h2>
+            <button type="button" class="latwaitt-modal-close">&times;</button>
+        </div>
+        <div class="latwaitt-modal-body">
+            <p class="description">
+                <?php esc_html_e('Pages that were translated and have had new or changed text since. Only the new text is sent; every string that already has a translation — including the ones you corrected by hand — stays as it is.', 'latw-ai-translation-for-translatepress'); ?>
+            </p>
+            <div class="latwaitt-modal-step-1">
+                <p><?php esc_html_e('Select a content type:', 'latw-ai-translation-for-translatepress'); ?></p>
+                <div style="margin-bottom: 20px;">
+                    <label for="latwaitt-retranslate-post-type" style="display: block; margin-bottom: 5px; font-weight: 600;">
+                        <?php esc_html_e('Content Type:', 'latw-ai-translation-for-translatepress'); ?>
+                    </label>
+                    <select id="latwaitt-retranslate-post-type" class="regular-text" style="width: 100%; max-width: 400px;">
+                        <option value=""><?php esc_html_e('-- Select Content Type --', 'latw-ai-translation-for-translatepress'); ?></option>
+                        <?php foreach ($latwaitt_post_types as $latwaitt_modal_pt): ?>
+                            <option value="<?php echo esc_attr($latwaitt_modal_pt['name']); ?>">
+                                <?php echo esc_html($latwaitt_modal_pt['label']); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                </div>
+                <button type="button" class="button button-primary" id="latwaitt-load-translated-posts">
+                    <?php esc_html_e('Load Pages', 'latw-ai-translation-for-translatepress'); ?>
+                </button>
+            </div>
+
+            <div class="latwaitt-modal-step-2" style="display: none;">
+                <div id="latwaitt-retranslate-posts-container">
+                    <p><?php esc_html_e('Loading…', 'latw-ai-translation-for-translatepress'); ?></p>
+                </div>
+                <div style="margin-top: 20px; display: flex; gap: 10px;">
+                    <?php
+                    /**
+                     * Buttons beside the Update Translations modal's Back button.
+                     *
+                     * The table inside the modal is built in JavaScript, so an
+                     * extension adding a column there listens for the
+                     * `latwaitt:retranslate-head` and `latwaitt:retranslate-row`
+                     * events as well as printing its button here.
+                     */
+                    do_action('latwaitt_retranslate_modal_actions');
+                    ?>
+                    <button type="button" class="button" id="latwaitt-retranslate-back">
+                        <?php esc_html_e('Back', 'latw-ai-translation-for-translatepress'); ?>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>

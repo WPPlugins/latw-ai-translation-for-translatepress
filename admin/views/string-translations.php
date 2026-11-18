@@ -1,0 +1,271 @@
+<?php
+if (!defined('ABSPATH')) exit;
+
+/**
+ * @var array  $latwaitt_target_languages
+ * @var array  $latwaitt_active_languages
+ * @var bool   $latwaitt_st_active
+ * @var array  $latwaitt_domains
+ * @var array  $latwaitt_source_languages
+ * @var array  $latwaitt_strings_data
+ * @var array  $latwaitt_queue_items
+ * @var array  $latwaitt_queue_data
+ * @var int    $latwaitt_queue_paged
+ * @var string $latwaitt_queue_base_url
+ * @var string $latwaitt_base_url
+ * @var string $latwaitt_domain
+ * @var string $latwaitt_source_lang
+ * @var string $latwaitt_language
+ * @var string $latwaitt_string_type
+ * @var array  $latwaitt_string_types
+ * @var array  $latwaitt_string_langs
+ * @var bool   $latwaitt_is_gettext
+ * @var string $latwaitt_status_filter
+ * @var string $latwaitt_search
+ * @var int    $latwaitt_paged
+ * @var int    $latwaitt_per_page
+ */
+
+$latwaitt_freemium = LATWAITT()->freemium;
+
+$latwaitt_has_filters = !empty($latwaitt_domain) || !empty($latwaitt_language) || ($latwaitt_status_filter !== 'untranslated_any' && $latwaitt_status_filter !== '');
+$latwaitt_clear_url   = add_query_arg(array('page' => 'latwaitt-string-translations', 'string_type' => $latwaitt_string_type), admin_url('admin.php'));
+
+$latwaitt_type_labels = array(
+    LATWAITT_String_Translator::TYPE_REGULAR => __('Page strings', 'latw-ai-translation-for-translatepress'),
+    LATWAITT_String_Translator::TYPE_GETTEXT => __('Theme & plugin strings (gettext)', 'latw-ai-translation-for-translatepress'),
+);
+
+$latwaitt_total       = isset($latwaitt_strings_data['total']) ? (int) $latwaitt_strings_data['total'] : 0;
+$latwaitt_total_pages = isset($latwaitt_strings_data['total_pages']) ? (int) $latwaitt_strings_data['total_pages'] : 0;
+
+$latwaitt_pag_base = add_query_arg(array(
+    'page'          => 'latwaitt-string-translations',
+    'string_type'   => $latwaitt_string_type,
+    'domain'        => $latwaitt_domain,
+    'language'      => $latwaitt_language,
+    'status_filter' => $latwaitt_status_filter,
+    's'             => $latwaitt_search,
+    'per_page'      => $latwaitt_per_page,
+), admin_url('admin.php'));
+$latwaitt_page_url = function ($latwaitt_target_page) use ($latwaitt_pag_base) {
+    return add_query_arg('paged', (int) $latwaitt_target_page, $latwaitt_pag_base);
+};
+
+$latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
+    $latwaitt_total, $latwaitt_total_pages, $latwaitt_paged, $latwaitt_per_page, $latwaitt_page_url
+) {
+    $latwaitt_pg_total       = $latwaitt_total;
+    $latwaitt_pg_total_pages = max(1, $latwaitt_total_pages);
+    $latwaitt_pg_paged       = $latwaitt_paged;
+    $latwaitt_pg_per_page    = $latwaitt_per_page;
+    $latwaitt_pg_url         = $latwaitt_page_url;
+    $latwaitt_pg_show_size   = $latwaitt_show_size;
+    $latwaitt_pg_form_id     = 'latwaitt-filter-form';
+
+    include LATWAITT_PLUGIN_DIR . 'admin/views/partials/pagination.php';
+};
+?>
+<div class="wrap">
+    <h1 class="wp-heading-inline"><?php echo wp_kses_post(LATWAITT_Admin::logo_html()); ?><?php esc_html_e('String Translation', 'latw-ai-translation-for-translatepress'); ?></h1>
+
+    <?php if (get_option('latwaitt_manual_check_responses') === 'yes'): ?>
+    <button type="button" class="page-title-action" id="latwaitt-check-responses-btn">
+        <span class="dashicons dashicons-search" style="vertical-align: middle; margin-top: -2px;"></span>
+        <?php esc_html_e('Check Responses', 'latw-ai-translation-for-translatepress'); ?>
+    </button>
+    <?php endif; ?>
+
+    <hr class="wp-header-end">
+
+    <?php echo wp_kses_post($latwaitt_freemium->get_upgrade_banner_html()); ?>
+
+    <?php if (!$latwaitt_st_active): ?>
+        <div class="notice notice-error">
+            <p><?php esc_html_e('String translation needs TranslatePress. Install and activate TranslatePress, then open your site in a translated language so it can collect the strings.', 'latw-ai-translation-for-translatepress'); ?></p>
+        </div>
+        </div>
+        <?php return; ?>
+    <?php endif; ?>
+
+    <?php
+    // One tab per kind of string: page strings from TranslatePress's
+    // dictionary, and gettext. latwaitt_string_scope can take either away.
+    ?>
+    <nav class="nav-tab-wrapper wp-clearfix latwaitt-string-type-tabs">
+        <?php foreach ($latwaitt_string_types as $latwaitt_type): ?>
+            <a href="<?php echo esc_url(add_query_arg(array('page' => 'latwaitt-string-translations', 'string_type' => $latwaitt_type), admin_url('admin.php'))); ?>"
+               class="nav-tab <?php echo $latwaitt_type === $latwaitt_string_type ? 'nav-tab-active' : ''; ?>">
+                <?php echo esc_html(isset($latwaitt_type_labels[$latwaitt_type]) ? $latwaitt_type_labels[$latwaitt_type] : $latwaitt_type); ?>
+            </a>
+        <?php endforeach; ?>
+    </nav>
+
+    <!-- Shared Active Queue -->
+    <?php include LATWAITT_PLUGIN_DIR . 'admin/views/partials/queue-table.php'; ?>
+
+    <?php if (empty($latwaitt_target_languages)): ?>
+        <div class="notice notice-warning">
+            <p>
+                <?php esc_html_e('No target languages configured. Please configure target languages in', 'latw-ai-translation-for-translatepress'); ?>
+                <a href="<?php echo esc_url(admin_url('admin.php?page=latwaitt-settings')); ?>"><?php esc_html_e('Settings', 'latw-ai-translation-for-translatepress'); ?></a>
+            </p>
+        </div>
+    <?php endif; ?>
+
+    <div class="latwaitt-translations-panel" style="border-top:1px solid #c3c4c7;">
+
+        <!-- Filter bar + pagination -->
+        <div class="tablenav top">
+            <div class="alignleft actions latwaitt-filter-actions">
+                <form method="get" id="latwaitt-filter-form" class="latwaitt-filter-form">
+                    <input type="hidden" name="page" value="latwaitt-string-translations">
+                    <input type="hidden" name="string_type" value="<?php echo esc_attr($latwaitt_string_type); ?>">
+
+                    <button type="button" class="button" id="latwaitt-translate-strings-btn">
+                        <?php esc_html_e('Translate Selected', 'latw-ai-translation-for-translatepress'); ?>
+                    </button>
+                    <span id="latwaitt-strings-status" style="color:#666;"></span>
+
+                    <label class="screen-reader-text" for="string-search-input"><?php esc_html_e('Search', 'latw-ai-translation-for-translatepress'); ?></label>
+                    <input type="search" id="string-search-input" name="s" value="<?php echo esc_attr($latwaitt_search); ?>" placeholder="<?php esc_attr_e('Search strings…', 'latw-ai-translation-for-translatepress'); ?>">
+                    <input type="submit" class="button" value="<?php esc_attr_e('Search', 'latw-ai-translation-for-translatepress'); ?>">
+
+                    <?php if ($latwaitt_is_gettext): ?>
+                    <label class="screen-reader-text" for="latwaitt-filter-domain"><?php esc_html_e('Domain:', 'latw-ai-translation-for-translatepress'); ?></label>
+                    <select name="domain" id="latwaitt-filter-domain" onchange="this.form.submit()">
+                        <option value=""><?php esc_html_e('All Domains', 'latw-ai-translation-for-translatepress'); ?></option>
+                        <?php foreach ($latwaitt_domains as $latwaitt_dom): ?>
+                            <option value="<?php echo esc_attr($latwaitt_dom); ?>" <?php selected($latwaitt_domain, $latwaitt_dom); ?>>
+                                <?php echo esc_html($latwaitt_dom); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <?php endif; ?>
+
+                    <?php if (count($latwaitt_string_langs) > 1): ?>
+                    <label class="screen-reader-text" for="latwaitt-filter-language"><?php esc_html_e('Language:', 'latw-ai-translation-for-translatepress'); ?></label>
+                    <select name="language" id="latwaitt-filter-language" onchange="this.form.submit()">
+                        <option value=""><?php esc_html_e('Any target language', 'latw-ai-translation-for-translatepress'); ?></option>
+                        <?php foreach ($latwaitt_string_langs as $latwaitt_lc): ?>
+                            <option value="<?php echo esc_attr($latwaitt_lc); ?>" <?php selected($latwaitt_language, $latwaitt_lc); ?>>
+                                <?php echo esc_html(isset($latwaitt_active_languages[$latwaitt_lc]) ? $latwaitt_active_languages[$latwaitt_lc]['display_name'] : $latwaitt_lc); ?>
+                            </option>
+                        <?php endforeach; ?>
+                    </select>
+                    <?php endif; ?>
+
+                    <label class="screen-reader-text" for="latwaitt-filter-status"><?php esc_html_e('Status:', 'latw-ai-translation-for-translatepress'); ?></label>
+                    <select name="status_filter" id="latwaitt-filter-status" onchange="this.form.submit()">
+                        <option value="untranslated_any" <?php selected($latwaitt_status_filter, 'untranslated_any'); ?>><?php esc_html_e('Missing any target', 'latw-ai-translation-for-translatepress'); ?></option>
+                        <option value="translated_all"   <?php selected($latwaitt_status_filter, 'translated_all'); ?>><?php esc_html_e('Translated to all targets', 'latw-ai-translation-for-translatepress'); ?></option>
+                        <option value="machine"          <?php selected($latwaitt_status_filter, 'machine'); ?>><?php esc_html_e('Translated automatically', 'latw-ai-translation-for-translatepress'); ?></option>
+                        <option value="human"            <?php selected($latwaitt_status_filter, 'human'); ?>><?php esc_html_e('Translated by hand', 'latw-ai-translation-for-translatepress'); ?></option>
+                        <option value=""                 <?php selected($latwaitt_status_filter, ''); ?>><?php esc_html_e('All', 'latw-ai-translation-for-translatepress'); ?></option>
+                    </select>
+
+                    <?php if ($latwaitt_has_filters || $latwaitt_search !== ''): ?>
+                    <a href="<?php echo esc_url($latwaitt_clear_url); ?>" class="button latwaitt-clear-filters">
+                        <?php esc_html_e('Clear Filters', 'latw-ai-translation-for-translatepress'); ?>
+                    </a>
+                    <?php endif; ?>
+                </form>
+            </div>
+
+            <?php $latwaitt_render_pagination(); ?>
+            <br class="clear">
+        </div>
+
+        <?php if (empty($latwaitt_strings_data['items'])): ?>
+            <div class="notice notice-info"><p><?php esc_html_e('No strings match your filters.', 'latw-ai-translation-for-translatepress'); ?></p></div>
+        <?php else: ?>
+
+        <form id="latwaitt-strings-form" method="post" onsubmit="return false;">
+            <table class="wp-list-table widefat fixed striped" id="latwaitt-strings-table">
+                <thead>
+                    <tr>
+                        <td class="manage-column column-cb check-column">
+                            <input type="checkbox" id="latwaitt-strings-select-all">
+                        </td>
+                        <th scope="col" class="manage-column column-primary"><?php esc_html_e('String', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <th scope="col" class="manage-column" style="width:180px;"><?php esc_html_e('Domain', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <th scope="col" class="manage-column column-source-lang" style="width:120px;"><?php esc_html_e('Source Language', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <th scope="col" class="manage-column column-missing-langs"><?php esc_html_e('Target Languages', 'latw-ai-translation-for-translatepress'); ?></th>
+                    </tr>
+                </thead>
+                <tbody id="the-list">
+                    <?php foreach ($latwaitt_strings_data['items'] as $latwaitt_str):
+                        // 'r123' / 'g45': the kind of string and its original's id.
+                        $latwaitt_sid = (string) $latwaitt_str['id'];
+                    ?>
+                    <tr>
+                        <th scope="row" class="check-column">
+                            <input type="checkbox" class="latwaitt-string-cb" value="<?php echo esc_attr($latwaitt_sid); ?>" data-source-lang="<?php echo esc_attr($latwaitt_str['language']); ?>">
+                        </th>
+                        <td class="title column-title column-primary">
+                            <strong><?php echo esc_html(mb_strimwidth((string) $latwaitt_str['value'], 0, 180, '…')); ?></strong>
+                            <div class="row-actions">
+                                <span class="description" style="color:#666;font-size:11px;"><?php echo esc_html($latwaitt_str['name']); ?></span>
+                            </div>
+                        </td>
+                        <td><?php echo esc_html($latwaitt_str['context']); ?></td>
+                        <td class="source-lang column-source-lang">
+                            <?php
+                            $latwaitt_src_name = isset($latwaitt_active_languages[$latwaitt_str['language']])
+                                ? $latwaitt_active_languages[$latwaitt_str['language']]['native_name']
+                                : $latwaitt_str['language'];
+                            echo esc_html($latwaitt_src_name);
+                            ?>
+                        </td>
+                        <td class="missing-langs column-missing-langs">
+                            <?php
+                            $latwaitt_lc_langs = array();
+                            foreach ($latwaitt_string_langs as $latwaitt_tl) {
+                                if ($latwaitt_tl === $latwaitt_str['language']) {
+                                    continue;
+                                }
+                                $latwaitt_done = isset($latwaitt_str['existing_translations'][$latwaitt_tl])
+                                    && (int) $latwaitt_str['existing_translations'][$latwaitt_tl]['status'] === LATWAITT_String_Translator::STATUS_COMPLETE;
+
+                                $latwaitt_lc_langs[] = array(
+                                    'code'         => $latwaitt_tl,
+                                    'label'        => isset($latwaitt_active_languages[$latwaitt_tl]) ? $latwaitt_active_languages[$latwaitt_tl]['display_name'] : $latwaitt_tl,
+                                    'state'        => $latwaitt_done ? 'translated' : 'missing',
+                                    'queue_status' => isset($latwaitt_string_queue_status[$latwaitt_sid][$latwaitt_tl]) ? $latwaitt_string_queue_status[$latwaitt_sid][$latwaitt_tl] : '',
+                                );
+                            }
+
+                            // Strings are addressed by a typed id ('r123'), so the shared
+                            // partial emits data-string-id instead of a numeric id.
+                            $latwaitt_lc_string_id = $latwaitt_sid;
+                            $latwaitt_lc_cb_class  = 'latwaitt-target-lang-cb';
+                            $latwaitt_lc_all_class = 'latwaitt-string-select-all-langs';
+                            include LATWAITT_PLUGIN_DIR . 'admin/views/partials/language-cell.php';
+                            ?>
+                        </td>
+                    </tr>
+                    <?php endforeach; ?>
+                </tbody>
+                <tfoot>
+                    <tr>
+                        <td class="manage-column column-cb check-column">
+                            <input type="checkbox" id="latwaitt-strings-select-all-foot">
+                        </td>
+                        <th scope="col" class="manage-column column-primary"><?php esc_html_e('String', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <th scope="col" class="manage-column"><?php esc_html_e('Domain', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <th scope="col" class="manage-column column-source-lang"><?php esc_html_e('Source Language', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <th scope="col" class="manage-column column-missing-langs"><?php esc_html_e('Target Languages', 'latw-ai-translation-for-translatepress'); ?></th>
+                    </tr>
+                </tfoot>
+            </table>
+        </form>
+
+        <div class="tablenav bottom">
+            <?php $latwaitt_render_pagination(false); ?>
+            <br class="clear">
+        </div>
+        <?php endif; ?>
+
+    </div>
+</div>
+

@@ -1,0 +1,35 @@
+/* LATW AI Translation — button added to TranslatePress's Translation Editor. */
+.latwaitt-editor-ai-btn {
+    display: inline-block;
+    margin: 6px 0 2px;
+    font-size: 12px;
+    line-height: 2;
+    min-height: 26px;
+    padding: 0 10px;
+    cursor: pointer;
+}
+
+.latwaitt-editor-ai-btn:disabled {
+    cursor: progress;
+    opacity: 0.7;
+}
+
+.latwaitt-editor-msg {
+    margin: 4px 0 6px;
+    padding: 4px 8px;
+    font-size: 12px;
+    line-height: 1.5;
+    border-left: 3px solid #2271b1;
+    background: #f0f6fc;
+    white-space: pre-line;
+}
+
+.latwaitt-editor-msg-error {
+    border-left-color: #d63638;
+    background: #fcf0f1;
+}
+
+.latwaitt-editor-msg-success {
+    border-left-color: #00a32a;
+    background: #edfaef;
+}
