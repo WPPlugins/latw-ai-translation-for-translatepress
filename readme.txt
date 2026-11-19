@@ -3,7 +3,7 @@ Contributors: szymon0zawadzki
 Tags: translatepress, ai translation, automatic translation, auto translate, openai
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 1.0.0
+Stable tag: 1.0.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -11,6 +11,8 @@ License URI: https://www.gnu.org/licenses/gpl-2.0.html
 Automatic AI translation for TranslatePress with your own API key: translate whole pages in the background, or on the fly as TranslatePress's engine.
 
 == Description ==
+
+https://youtu.be/KecYSt9PxDQ
 
 [LATW AI Translation for TranslatePress](https://latw.ai/latw-ai-translation-for-translatepress/) adds automatic AI translation to the TranslatePress site you already have. TranslatePress keeps your languages, the language switcher, the visual translation editor and your multilingual URLs. This plugin fills in the translations.
 
@@ -23,7 +25,7 @@ Translations are written into TranslatePress's own tables, so they show up in it
 * **Your own API key, no word quota.** OpenAI, Google Gemini, Google Translate, the free MyMemory, or LATW Cloud with no API key at all. Pro adds Claude, DeepL and your own model. The provider bills you directly, at their price. We add no credits, no word packs and nothing on top.
 * **Whole pages, translated in the background.** The Pages screen shows how many strings each page still has untranslated in every language. One click queues the page, and the job finishes on your server even after you close the tab.
 * **Built into TranslatePress itself.** It appears as an engine in TranslatePress's own Automatic Translation settings, and adds a **Translate with AI** button to the TranslatePress visual editor.
-* **Your hand corrections are safe.** The plugin only fills in strings that have no translation yet. A string you corrected in the TranslatePress editor is never sent to the model and never overwritten.
+* **Your hand corrections are safe.** A normal translation only fills in strings that have no translation yet. A string you corrected in the TranslatePress editor is never sent to the model and never overwritten, unless you ask for a page to be translated again from scratch.
 * **You see what every translation cost.** The History screen records the model, the tokens and the actual cost of each job.
 * **Works with the free TranslatePress.** No paid TranslatePress add-on is needed for AI translation.
 * **The free version is not a trial.** Unlimited translations into every language set up in TranslatePress, with no expiry.
@@ -72,6 +74,7 @@ Whatever TranslatePress itself collects and lets you translate:
 
 * TranslatePress translation engine: translate new text on the fly as pages are opened
 * Pages screen: untranslated strings per page and per language, one-click translation into several languages
+* Translate Again: translate a finished page again from scratch, replacing every translation it has
 * String Translation screen: page strings and theme and plugin strings, translated in batches
 * **Translate with AI** in the TranslatePress visual editor: fill a single translation, check it, then save
 * Processing modes: Synchronous, Background and Batch at roughly half the price (OpenAI)
@@ -82,7 +85,7 @@ Whatever TranslatePress itself collects and lets you translate:
 
 **Control and cost**
 
-* Hand corrections are never overwritten: only strings with no translation are filled in
+* Hand corrections are kept: a normal translation only fills in strings with no translation. Only Translate Again replaces them, and it says so before it starts
 * Website description: tell the model once what your site is about, and every translation uses it
 * Custom prompt and glossary to control tone and lock terminology *(Pro)*
 * The cost of every job is recorded, priced against the engine and model that produced it
@@ -132,7 +135,7 @@ LATW Cloud is a good fit if:
 
 **Connecting.** Under AI Translation → Settings → General, pick LATW Cloud as the engine and click **Connect with LATW**. A window opens where you sign in to your LATW account and authorize the site. The plugin does the rest and checks that LATW Cloud can reach your site. No Pro licence is needed.
 
-**What it translates.** The pages you translate from the Pages screen, the strings you send from the String Translation screen, and, started from LATW Cloud itself, whole pages and the theme and plugin strings of any text domain. The model, LATW Credits or your own API key, the prompt, the glossary, the website description and the target languages are set per site in LATW Cloud. As with every engine, a string you corrected by hand is never overwritten.
+**What it translates.** The pages you translate from the Pages screen, the strings you send from the String Translation screen, and, started from LATW Cloud itself, whole pages and the theme and plugin strings of any text domain. The model, LATW Credits or your own API key, the prompt, the glossary, the website description and the target languages are set per site in LATW Cloud. As with every engine, a normal translation never overwrites a string you corrected by hand. "Translate again" in LATW Cloud translates the whole page or text domain from scratch, the same as Translate Again on the Pages screen, and replaces your hand corrections too.
 
 **What changes while connected.** LATW Cloud works in jobs rather than while a page loads. Translating new text as visitors open pages (this plugin as TranslatePress's automatic translation engine) and the Translate with AI button in the TranslatePress editor are therefore paused. New text on a page stays untranslated until you translate the page from the Pages screen or from LATW Cloud. Everything comes back as it was when you disconnect.
 
@@ -232,7 +235,9 @@ TranslatePress learns a page's text when that page is rendered in a translated l
 
 = Will it overwrite translations I corrected by hand? =
 
-No. The plugin only fills in strings TranslatePress has no translation for. A string you edited in the TranslatePress editor, and a theme string translated by its own language file, are never sent to the engine and never written over.
+Not unless you ask it to. A normal translation only fills in strings TranslatePress has no translation for. A string you edited in the TranslatePress editor, and a theme string translated by its own language file, are never sent to the engine and never written over.
+
+The one exception is **Translate Again**, on the Pages screen and as "Translate again" in LATW Cloud. It translates the whole page from scratch in the languages you pick and replaces every translation the page has, including the ones you corrected by hand. The confirmation says so before anything is sent. To add only the missing translations, use Translate on the Pages list instead.
 
 = What can I do with the free version? =
 
@@ -317,10 +322,17 @@ The version you have keeps working, but you stop receiving updates until you ren
 
 == Changelog ==
 
+= 1.0.1 =
+* **New: Translate Again.** The Pages screen's "Update Translations" button is now "Translate Again": it translates a finished page again from scratch in the languages you pick and replaces every translation it has, including the ones you corrected by hand. Translate on the list still fills in only what is missing.
+* Fix: "Translate again" in LATW Cloud estimated 0 words for a page that was already translated and translated nothing. It now translates the whole page or text domain from scratch
+
 = 1.0.0 =
 * First release.
 
 == Upgrade Notice ==
+
+= 1.0.1 =
+"Update Translations" on the Pages screen is now "Translate Again" and translates the whole page from scratch, replacing translations you corrected by hand. To translate only new text, use Translate on the Pages list.
 
 = 1.0.0 =
 First release.

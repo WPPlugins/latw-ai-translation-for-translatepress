@@ -9,11 +9,13 @@
  *
  * TranslatePress keeps a gettext string once in its originals table and once
  * per language and plural form in that language's table, which it fills when a
- * page is shown in the language. Only those rows can be translated, and only
- * the ones still at `status = 0`: a correction made by hand (2) and a
- * translation from a language file (4) are never touched. The write is the
- * local one, LATWAITT_TRP_Service::save_gettext_translations(), with the same
- * write-time guard.
+ * page is shown in the language. Only those rows can be translated, and
+ * normally only the ones still at `status = 0`. "Translate again" (`force`)
+ * takes every row of the domain — machine translations, corrections made by
+ * hand (2) and translations from a language file (4) alike — and its
+ * source_hash starts with AGAIN_HASH, so /translations writes over them too.
+ * The write is the local one, LATWAITT_TRP_Service::save_gettext_translations(),
+ * with the same write-time guard.
  *
  * A string's key is `g<original id>.<version>`, plus `#<plural form>` for the
  * forms of a plural string above the first; the version is 8 characters of the
@@ -33,6 +35,18 @@ class LATWAITT_Cloud_Strings {
 
     /** Statuses of a string batch row that still holds its strings. */
     const OPEN_STATUSES = array('pending', 'preparing', 'queued', 'in_progress', 'checking', 'cloud');
+
+    /**
+     * Prefix of the source_hash of a domain read for "Translate again":
+     * /translations then writes over translated rows as well. Opaque to LATW
+     * Cloud, which only sends the hash back.
+     */
+    const AGAIN_HASH = 'again.';
+
+    /** Whether a source_hash from /content was read for "Translate again". */
+    public static function is_again_hash($hash) {
+        return strpos((string) $hash, self::AGAIN_HASH) === 0;
+    }
 
     /** Whether gettext strings can be read and written, and are offered at all (`latwaitt_string_scope`). */
     public static function is_available() {
@@ -453,17 +467,19 @@ class LATWAITT_Cloud_Strings {
      * ------------------------------------------------------------------ */
 
     /**
-     * The forms of a domain still waiting for a translation in `locale`, only
-     * the chosen ones when there are any. Rows held by a string batch started
-     * on the String Translation screen and still open for this language are
-     * left to that batch.
+     * The forms of a domain still waiting for a translation in `locale` —
+     * every form, whatever its translation, with $again — only the chosen
+     * ones when there are any. Rows held by a string batch started on the
+     * String Translation screen and still open for this language are left to
+     * that batch.
      *
      * @param string                   $id
      * @param string                   $locale
      * @param array<string,bool>|null  $chosen chosen_keys(); null = the whole group.
+     * @param bool                     $again  Translate again.
      * @return array<string,array{text:string, context:string, original:string, plural:string, original_id:int, form:int, rows:int[]}> Key => form.
      */
-    private function strings_to_translate($id, $locale, $chosen = null) {
+    private function strings_to_translate($id, $locale, $chosen = null, $again = false) {
         global $wpdb;
 
         $group = self::parse_resource_id($id);
@@ -476,16 +492,16 @@ class LATWAITT_Cloud_Strings {
             return array();
         }
 
-        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- TranslatePress tables
+        $statuses = $again ? LATWAITT_TRP_Service::all_statuses() : array(LATWAITT_TRP_Service::status_not_translated());
+        $in       = implode(', ', array_fill(0, count($statuses), '%d'));
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- TranslatePress tables, placeholders only
         $rows = (array) $wpdb->get_results($wpdb->prepare(
-            'SELECT t.id, t.original_id, t.plural_form, o.original, o.original_plural, o.context
+            // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed fragments and %i/%d/%s placeholders only, every value bound through prepare()
+            "SELECT t.id, t.original_id, t.plural_form, o.original, o.original_plural, o.context
              FROM %i t INNER JOIN %i o ON o.id = t.original_id
-             WHERE o.domain = %s AND t.status = %d
-             ORDER BY t.original_id ASC, t.plural_form ASC, t.id ASC',
-            $table,
-            $originals,
-            $group['domain'],
-            LATWAITT_TRP_Service::status_not_translated()
+             WHERE o.domain = %s AND t.status IN ($in)
+             ORDER BY t.original_id ASC, t.plural_form ASC, t.id ASC",
+            array_merge(array($table, $originals, $group['domain']), $statuses)
         ), ARRAY_A);
 
         $busy = self::open_batch_rows($locale);
@@ -554,10 +570,11 @@ class LATWAITT_Cloud_Strings {
      * @param string                  $id
      * @param string                  $locale
      * @param array<string,bool>|null $chosen
+     * @param bool                    $again  Translate again: every form, and a source_hash that says so.
      * @return array|null
      */
-    public function entry($id, $locale, $chosen = null) {
-        $forms = $this->strings_to_translate($id, $locale, $chosen);
+    public function entry($id, $locale, $chosen = null, $again = false) {
+        $forms = $this->strings_to_translate($id, $locale, $chosen, $again);
         if (empty($forms)) {
             return null;
         }
@@ -578,7 +595,7 @@ class LATWAITT_Cloud_Strings {
             'locale'      => $locale,
             'title'       => $chosen === null ? $group['domain'] : sprintf('%s (%d %s)', $group['domain'], count($chosen), count($chosen) === 1 ? 'string' : 'strings'),
             'kind'        => 'strings',
-            'source_hash' => substr(md5(implode(',', array_keys($strings))), 0, 12),
+            'source_hash' => ($again ? self::AGAIN_HASH : '') . substr(md5(implode(',', array_keys($strings))), 0, 12),
             'strings'     => (object) $strings,
             'segments'    => empty($segments) ? null : (object) $segments,
             'reference'   => null,
@@ -592,10 +609,11 @@ class LATWAITT_Cloud_Strings {
      * @param string                  $id
      * @param string                  $locale
      * @param array<string,bool>|null $chosen
+     * @param bool                    $again  Translate again.
      * @return int
      */
-    public function words($id, $locale, $chosen = null) {
-        $texts = array_column($this->strings_to_translate($id, $locale, $chosen), 'text');
+    public function words($id, $locale, $chosen = null, $again = false) {
+        $texts = array_column($this->strings_to_translate($id, $locale, $chosen, $again), 'text');
 
         return LATWAITT_Cloud_Words::count_item($texts, self::source());
     }
@@ -603,20 +621,23 @@ class LATWAITT_Cloud_Strings {
     /**
      * Writes the translations of a domain: each form whose string still has
      * the text that was read (the version in its key) and a row still waiting
-     * in this language; the rest is skipped.
+     * in this language — any row of the form, for a domain read for
+     * "Translate again" — the rest is skipped.
      *
      * @param string $id
      * @param string $locale
      * @param array  $strings key => translation
+     * @param string $hash    source_hash from /content.
      * @return int|WP_Error Rows written.
      */
-    public function save($id, $locale, array $strings) {
+    public function save($id, $locale, array $strings, $hash = '') {
         $group = self::parse_resource_id($id);
         if (!$group) {
             return new WP_Error('bad_request', 'Invalid string group id', array('status' => 400));
         }
 
-        $waiting = $this->strings_to_translate($id, $locale);
+        $again   = self::is_again_hash($hash);
+        $waiting = $this->strings_to_translate($id, $locale, null, $again);
         if (empty($waiting)) {
             return 0;
         }
@@ -641,6 +662,12 @@ class LATWAITT_Cloud_Strings {
             }
         }
 
-        return empty($rows) ? 0 : LATWAITT_TRP_Service::save_gettext_translations($locale, $rows);
+        if (empty($rows)) {
+            return 0;
+        }
+
+        return $again
+            ? LATWAITT_TRP_Service::save_gettext_translations($locale, $rows, LATWAITT_TRP_Service::all_statuses(), true)
+            : LATWAITT_TRP_Service::save_gettext_translations($locale, $rows);
     }
 }

@@ -277,22 +277,20 @@ class LATWAITT_Admin {
                 /* translators: Shown on the copy button for a couple of seconds after the WP-CLI command has been copied. */
                 'copied'        => __('Copied!', 'latw-ai-translation-for-translatepress'),
 
-                // The Update Translations modal, whose table admin.js builds.
-                /* translators: %d: number of pages about to be queued */
-                'updateConfirm'  => __('Translate the new text on %d page(s)? Strings that already have a translation stay as they are.', 'latw-ai-translation-for-translatepress'),
-                'searchPages'    => __('Search pages…', 'latw-ai-translation-for-translatepress'),
-                'noSearchMatch'  => __('No pages found matching your search.', 'latw-ai-translation-for-translatepress'),
-                'noChangedPages' => __('No page of this type has new text since it was translated.', 'latw-ai-translation-for-translatepress'),
-                'colTitle'       => __('Title', 'latw-ai-translation-for-translatepress'),
-                'colStatus'      => __('Status', 'latw-ai-translation-for-translatepress'),
-                'colNewText'     => __('New text', 'latw-ai-translation-for-translatepress'),
-                'colModified'    => __('Last Modified', 'latw-ai-translation-for-translatepress'),
-                'colActions'     => __('Actions', 'latw-ai-translation-for-translatepress'),
-                'published'      => __('Published', 'latw-ai-translation-for-translatepress'),
-                'draft'          => __('Draft', 'latw-ai-translation-for-translatepress'),
-                'allLanguages'   => __('All Languages', 'latw-ai-translation-for-translatepress'),
-                /* translators: %d: number of strings of the page not translated yet in this language */
-                'stringsLeft'    => __('%d left', 'latw-ai-translation-for-translatepress'),
+                // The Translate Again modal, whose table admin.js builds.
+                /* translators: %d: number of pages about to be translated again */
+                'againConfirm'      => __('Translate %d page(s) again from scratch? Every string of the page is replaced in the selected languages, including translations you corrected by hand.', 'latw-ai-translation-for-translatepress'),
+                'searchPages'       => __('Search pages…', 'latw-ai-translation-for-translatepress'),
+                'noSearchMatch'     => __('No pages found matching your search.', 'latw-ai-translation-for-translatepress'),
+                'noTranslatedPages' => __('No page of this type has a translation yet.', 'latw-ai-translation-for-translatepress'),
+                'colTitle'          => __('Title', 'latw-ai-translation-for-translatepress'),
+                'colStatus'         => __('Status', 'latw-ai-translation-for-translatepress'),
+                'colLanguages'      => __('Languages', 'latw-ai-translation-for-translatepress'),
+                'colModified'       => __('Last Modified', 'latw-ai-translation-for-translatepress'),
+                'colActions'        => __('Actions', 'latw-ai-translation-for-translatepress'),
+                'published'         => __('Published', 'latw-ai-translation-for-translatepress'),
+                'draft'             => __('Draft', 'latw-ai-translation-for-translatepress'),
+                'allLanguages'      => __('All Languages', 'latw-ai-translation-for-translatepress'),
                 'queued'         => __('Queued', 'latw-ai-translation-for-translatepress'),
                 'translate'      => __('Translate', 'latw-ai-translation-for-translatepress'),
                 'loadPages'      => __('Load Pages', 'latw-ai-translation-for-translatepress'),
@@ -512,14 +510,15 @@ class LATWAITT_Admin {
     }
 
     /**
-     * Posts of one post type that were translated and have had new text
-     * since, for the "Update Translations" picker.
+     * Posts of one post type that have a translation in at least one
+     * language, for the "Translate Again" picker.
      *
-     * The Polylang and WPML builds list finished posts here to translate
-     * them again from scratch. TranslatePress keeps every translation string
-     * by string and this plugin never overwrites one, so the equivalent is
-     * the page whose new text is still untranslated next to translations that
-     * stay as they are. Queueing one sends only that new text.
+     * As in the Polylang and WPML builds, a post queued from here is
+     * translated again from scratch (force_full): every string of the page
+     * is replaced in the languages picked, hand corrections included. Each
+     * post offers the languages it has a translation in
+     * (`translated_languages`); `outdated_languages` and `untranslated` stay
+     * in the payload for the `latwaitt:retranslate-row` seam.
      *
      * @param string   $post_type
      * @param string[] $target_languages
@@ -532,28 +531,34 @@ class LATWAITT_Admin {
         $per_page = max(1, (int) $per_page);
 
         $result = $this->query_original_posts($post_type, $target_languages, $page, $per_page, array(
-            'search'       => $search,
-            'changed_only' => true,
+            'search'          => $search,
+            'has_translation' => true,
         ));
 
         $posts = array_map(function ($post) {
             $untranslated = array();
+            $translated   = array();
             foreach ($post['langs'] as $lang) {
                 if ($lang['state'] === 'outdated') {
                     $untranslated[$lang['code']] = (int) $lang['untranslated'];
                 }
+                if ($lang['state'] === 'translated' || $lang['state'] === 'outdated') {
+                    $translated[] = $lang['code'];
+                }
             }
 
             return array(
-                'id'                 => $post['id'],
-                'title'              => $post['title'],
-                'status'             => $post['status'],
-                'modified'           => wp_date('Y-m-d H:i', strtotime($post['modified'])),
-                'source_lang'        => $post['source_lang'],
-                'outdated_languages' => $post['outdated_languages'],
+                'id'                   => $post['id'],
+                'title'                => $post['title'],
+                'status'               => $post['status'],
+                'modified'             => wp_date('Y-m-d H:i', strtotime($post['modified'])),
+                'source_lang'          => $post['source_lang'],
+                // the languages the page has a translation in: what Translate Again replaces
+                'translated_languages' => $translated,
+                'outdated_languages'   => $post['outdated_languages'],
                 // language => strings still to translate there
-                'untranslated'       => $untranslated,
-                'queued_languages'   => array_keys(array_filter(wp_list_pluck($post['langs'], 'queue_status', 'code'))),
+                'untranslated'         => $untranslated,
+                'queued_languages'     => array_keys(array_filter(wp_list_pluck($post['langs'], 'queue_status', 'code'))),
             );
         }, $result['posts']);
 

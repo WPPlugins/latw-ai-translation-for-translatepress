@@ -67,12 +67,9 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
 <div class="wrap">
     <h1 class="wp-heading-inline"><?php echo wp_kses_post(LATWAITT_Admin::logo_html()); ?><?php esc_html_e('Pages', 'latw-ai-translation-for-translatepress'); ?></h1>
 
-    <?php
-    // The id keeps its old name: pro.js and the admin.js handlers key off it.
-    ?>
     <button type="button" class="page-title-action" id="latwaitt-translate-again-btn">
         <span class="dashicons dashicons-update" style="vertical-align: middle; margin-top: -2px;"></span>
-        <?php esc_html_e('Update Translations', 'latw-ai-translation-for-translatepress'); ?>
+        <?php esc_html_e('Translate Again', 'latw-ai-translation-for-translatepress'); ?>
     </button>
 
     <?php if (get_option('latwaitt_manual_check_responses') === 'yes'): ?>
@@ -348,17 +345,17 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
     ?>
 </div>
 
-<!-- Update Translations Modal -->
+<!-- Translate Again Modal -->
 <div id="latwaitt-translate-again-modal" class="latwaitt-modal" style="display: none;">
     <div class="latwaitt-modal-overlay"></div>
     <div class="latwaitt-modal-content">
         <div class="latwaitt-modal-header">
-            <h2><?php esc_html_e('Update Translations', 'latw-ai-translation-for-translatepress'); ?></h2>
+            <h2><?php esc_html_e('Translate Again', 'latw-ai-translation-for-translatepress'); ?></h2>
             <button type="button" class="latwaitt-modal-close">&times;</button>
         </div>
         <div class="latwaitt-modal-body">
             <p class="description">
-                <?php esc_html_e('Pages that were translated and have had new or changed text since. Only the new text is sent; every string that already has a translation — including the ones you corrected by hand — stays as it is.', 'latw-ai-translation-for-translatepress'); ?>
+                <?php esc_html_e('Pages that already have a translation. The whole page is translated again from scratch in the languages you pick: every string is replaced, including translations you corrected by hand in the TranslatePress editor. To translate only what is missing, use Translate on the list instead.', 'latw-ai-translation-for-translatepress'); ?>
             </p>
             <div class="latwaitt-modal-step-1">
                 <p><?php esc_html_e('Select a content type:', 'latw-ai-translation-for-translatepress'); ?></p>
@@ -387,7 +384,7 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                 <div style="margin-top: 20px; display: flex; gap: 10px;">
                     <?php
                     /**
-                     * Buttons beside the Update Translations modal's Back button.
+                     * Buttons beside the Translate Again modal's Back button.
                      *
                      * The table inside the modal is built in JavaScript, so an
                      * extension adding a column there listens for the

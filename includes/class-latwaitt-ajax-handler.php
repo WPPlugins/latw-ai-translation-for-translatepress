@@ -184,9 +184,10 @@ class LATWAITT_AJAX_Handler {
             // phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in authorize()
             $post_ids         = isset($_POST['post_ids']) ? array_map('intval', (array) wp_unslash($_POST['post_ids'])) : array();
             $target_languages = isset($_POST['target_languages']) ? array_map('sanitize_text_field', (array) wp_unslash($_POST['target_languages'])) : array();
-            // Passed through for parity. TranslatePress keeps a translation
-            // per string, and only strings with none are ever sent, so a
-            // page with nothing left is reported as complete, not re-sent.
+            // Translate Again: every string of the page is replaced, hand
+            // corrections included. Without it only strings with no
+            // translation are sent, and a page with nothing left is reported
+            // as complete, not re-sent.
             $force_full = isset($_POST['force_full']) && absint(wp_unslash($_POST['force_full'])) === 1;
             // phpcs:enable WordPress.Security.NonceVerification.Missing
 
@@ -194,9 +195,6 @@ class LATWAITT_AJAX_Handler {
                 throw new Exception(esc_html__('Invalid parameters', 'latw-ai-translation-for-translatepress'));
             }
 
-            // force_full only matters for a page translated before: it then
-            // overrides the outdated-translation setting. A first translation
-            // sends every string either way.
             $this->logger->info('queue_translations: request received', array(
                 'posts'      => count($post_ids),
                 'languages'  => count($target_languages),
@@ -310,8 +308,8 @@ class LATWAITT_AJAX_Handler {
      * ------------------------------------------------------------------ */
 
     /**
-     * Posts of one post type with new text since they were translated, for
-     * the "Update Translations" picker on the Pages screen.
+     * Posts of one post type that have a translation, for the "Translate
+     * Again" picker on the Pages screen.
      */
     public function get_translated_posts() {
         try {

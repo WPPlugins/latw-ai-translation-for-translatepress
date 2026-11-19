@@ -259,19 +259,18 @@
         }
 
         /**
-         * "Update Translations" sends only the new text of a page — nothing
-         * that already has a translation is replaced — so the confirmation
-         * says that, for the modal's single-row action and its "Translate
-         * Selected" alike.
+         * "Translate Again" replaces every string of the page, hand
+         * corrections included, so the confirmation says that, for the
+         * modal's single-row action and its "Translate Selected" alike.
          */
-        function confirmUpdateTranslations(count, $button) {
-            return latwaittAsk(latwaittText('updateConfirm', 'Translate the new text on %d page(s)? Strings that already have a translation stay as they are.').replace('%d', count), $button);
+        function confirmTranslateAgain(count, $button) {
+            return latwaittAsk(latwaittText('againConfirm', 'Translate %d page(s) again from scratch? Every string of the page is replaced in the selected languages, including translations you corrected by hand.').replace('%d', count), $button);
         }
 
         /**
          * Cells an extension wants in front of the modal table's own.
          *
-         * The Update Translations modal builds its table here rather than in PHP,
+         * The Translate Again modal builds its table here rather than in PHP,
          * so the hooks around it are events rather than actions. A listener
          * pushes finished HTML onto payload.cells; nothing listening means no
          * extra column, which is what this plugin renders on its own.
@@ -391,9 +390,8 @@
                     action: 'latwaitt_queue_translations',
                     post_ids: postIds,
                     target_languages: targetLanguages,
-                    // Every caller on these screens passes false. The flag
-                    // stays in the request for parity with the queue
-                    // handler, where it only skips the outdated-mode setting.
+                    // True only from the Translate Again modal: every string
+                    // of the page is replaced, not only the missing ones.
                     force_full: forceFull ? 1 : 0,
                     _wpnonce: latwaittAdmin.nonce
                 },
@@ -430,11 +428,10 @@
         }
 
         // ========================================
-        // UPDATE TRANSLATIONS MODAL
+        // TRANSLATE AGAIN MODAL
         // ========================================
-        // Element ids and classes keep their "translate again" /
-        // "retranslate" names: pro.js and the latwaitt:retranslate-* events
-        // are keyed off them.
+        // pro.js and the latwaitt:retranslate-* events are keyed off the
+        // element ids and classes below.
 
         var $latwaittRetranslateModal = $('#latwaitt-translate-again-modal');
         var $latwaittRetranslateStep1 = $('.latwaitt-modal-step-1');
@@ -489,7 +486,7 @@
             if (!posts || posts.length === 0) {
                 html += '<p>' + escapeHtml(latwaittRetranslateSearch
                     ? latwaittText('noSearchMatch', 'No pages found matching your search.')
-                    : latwaittText('noChangedPages', 'No page of this type has new text since it was translated.')) + '</p>';
+                    : latwaittText('noTranslatedPages', 'No page of this type has a translation yet.')) + '</p>';
                 $container.html(html);
                 attachRetranslateSearchHandler();
                 return;
@@ -500,7 +497,7 @@
             html += latwaittExtraCells('latwaitt:retranslate-head', {});
             html += '<th>' + escapeHtml(latwaittText('colTitle', 'Title')) + '</th>';
             html += '<th>' + escapeHtml(latwaittText('colStatus', 'Status')) + '</th>';
-            html += '<th>' + escapeHtml(latwaittText('colNewText', 'New text')) + '</th>';
+            html += '<th>' + escapeHtml(latwaittText('colLanguages', 'Languages')) + '</th>';
             html += '<th>' + escapeHtml(latwaittText('colModified', 'Last Modified')) + '</th>';
             html += '<th style="width: 110px;">' + escapeHtml(latwaittText('colActions', 'Actions')) + '</th>';
             html += '</tr></thead>';
@@ -524,19 +521,15 @@
                 html += '<strong>' + escapeHtml(latwaittText('allLanguages', 'All Languages')) + '</strong>';
                 html += '</label>';
 
-                // Only the languages with new text; one already in the queue
-                // is shown but cannot be sent a second time.
-                $.each(post.outdated_languages || [], function(j, langCode) {
+                // The languages the page has a translation in; one already in
+                // the queue is shown but cannot be sent a second time.
+                $.each(post.translated_languages || [], function(j, langCode) {
                     var langName = activeLanguages[langCode] ? activeLanguages[langCode].display_name : langCode;
-                    var left     = post.untranslated && post.untranslated[langCode] ? post.untranslated[langCode] : 0;
                     var isQueued = queued.indexOf(langCode) !== -1;
 
                     html += '<label style="display: block; margin-left: 15px;">';
                     html += '<input type="checkbox" class="latwaitt-retranslate-select-lang" data-post-id="' + parseInt(post.id, 10) + '" data-lang-code="' + escapeHtml(langCode) + '"' + (isQueued ? ' disabled' : ' checked') + '> ';
                     html += escapeHtml(langName);
-                    if (left) {
-                        html += ' <span class="latwaitt-lang-count">' + escapeHtml(latwaittText('stringsLeft', '%d left').replace('%d', left)) + '</span>';
-                    }
                     if (isQueued) {
                         html += ' <span class="latwaitt-queue-indicator latwaitt-queue-queued">⏳ ' + escapeHtml(latwaittText('queued', 'Queued')) + '</span>';
                     }
@@ -674,7 +667,7 @@
                 return;
             }
 
-            confirmUpdateTranslations(1, $button).then(function(ok) {
+            confirmTranslateAgain(1, $button).then(function(ok) {
                 if (ok) {
                     queueRetranslation(id, selectedLangs, $button);
                 }
@@ -692,10 +685,8 @@
                     action: 'latwaitt_queue_translations',
                     post_ids: [id],
                     target_languages: targetLanguages,
-                    // Not forced: only the new text is ever sent, and the
-                    // site's outdated-translation setting (an add-on may send
-                    // the page's translations along as reference) applies.
-                    force_full: 0,
+                    // Translate Again: every string of the page is replaced.
+                    force_full: 1,
                     _wpnonce: latwaittAdmin.nonce
                 },
                 success: function(response) {
@@ -751,9 +742,9 @@
                 return;
             }
 
-            confirmUpdateTranslations(ids.length, $button).then(function(ok) {
+            confirmTranslateAgain(ids.length, $button).then(function(ok) {
                 if (ok) {
-                    queueTranslations(ids, allSelectedLangs, $button, false);
+                    queueTranslations(ids, allSelectedLangs, $button, true);
                 }
             });
         });

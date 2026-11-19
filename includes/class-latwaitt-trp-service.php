@@ -64,6 +64,16 @@ class LATWAITT_TRP_Service {
     const MODE_DELTA_CONTEXT = 'delta-context';
 
     /**
+     * "Translate Again": every string of the page, whatever it holds now —
+     * machine translations, hand corrections (status 2) and, for gettext,
+     * language-file translations (status 4) are all replaced. Not an
+     * outdated mode: it is never asked of `latwaitt_outdated_mode`. A row
+     * carries it as the `-again` suffix of its translation_type, which is
+     * what widens writable_statuses() for that row and nothing else.
+     */
+    const MODE_AGAIN = 'again';
+
+    /**
      * How many already-translated strings of a page go to the model as
      * reference in delta-context mode. The reference is a style guide, not
      * work, so it is capped rather than growing with the page.
@@ -629,7 +639,7 @@ class LATWAITT_TRP_Service {
      *
      * Together with the untranslated count this tells a page that was never
      * translated from one that was and has had new text added since — the
-     * second is what "Update Translations" lists.
+     * second is what the Pages screen marks as outdated.
      *
      * @param int[]  $post_ids
      * @param string $target_lang
@@ -728,6 +738,9 @@ class LATWAITT_TRP_Service {
      *                                     language, have both translated and
      *                                     untranslated strings — translated
      *                                     once, with new text since.
+     *     @type bool   $has_translation   Only posts with at least one
+     *                                     translated string in some target
+     *                                     language — what Translate Again lists.
      * }
      * @param int      $paged
      * @param int      $per_page
@@ -748,6 +761,7 @@ class LATWAITT_TRP_Service {
             'untranslated_only' => false,
             'translated_only'   => false,
             'changed_only'      => false,
+            'has_translation'   => false,
             'include_unseen'    => false,
         ));
 
@@ -783,7 +797,7 @@ class LATWAITT_TRP_Service {
         // The distinct post ids TranslatePress knows about, as a derived table
         // so the posts join stays a plain equality on an integer.
         $unseen = !empty($filters['include_unseen'])
-            && !$filters['untranslated_only'] && !$filters['translated_only'] && !$filters['changed_only'];
+            && !$filters['untranslated_only'] && !$filters['translated_only'] && !$filters['changed_only'] && !$filters['has_translation'];
 
         $from   = "FROM {$wpdb->posts} p
                    " . ($unseen ? 'LEFT' : 'INNER') . " JOIN (
@@ -902,6 +916,36 @@ class LATWAITT_TRP_Service {
                 $params[] = $meta_table;
                 $params[] = $dict;
                 $params[] = $query->get_meta_key_for_post_parent_id();
+                $params[] = $meta_table;
+                $params[] = $dict;
+                $params[] = $query->get_meta_key_for_post_parent_id();
+            }
+
+            if (empty($tests)) {
+                return $empty;
+            }
+
+            $where .= ' AND (' . implode(' OR ', $tests) . ')';
+        }
+
+        // "Has a translation": in at least one language the post has a
+        // translated string, whatever is still left. A language without a
+        // table yet has nothing translated.
+        if ($filters['has_translation']) {
+            $tests = array();
+
+            foreach ($target_langs as $lang) {
+                $dict = self::dictionary_table($lang);
+                if ($dict === '' || !self::table_exists($dict)) {
+                    continue;
+                }
+
+                $tests[]  = 'p.ID IN (
+                    SELECT CAST(ht.meta_value AS UNSIGNED)
+                    FROM %i ht
+                    INNER JOIN ' . self::translated_originals_sql() . ' htt ON htt.original_id = ht.original_id
+                    WHERE ht.meta_key = %s
+                )';
                 $params[] = $meta_table;
                 $params[] = $dict;
                 $params[] = $query->get_meta_key_for_post_parent_id();
@@ -1105,12 +1149,11 @@ class LATWAITT_TRP_Service {
      * @param string $translation_type 'on-demand' (a person pressed Translate),
      *                                 'auto' (scheduled by an extension) or
      *                                 'cloud' (asked for by LATW Cloud).
-     * @param bool   $force_full       Kept for parity with the other builds,
-     *                                 where it forces a full re-translation.
-     *                                 Here it only skips the outdated-mode
-     *                                 filter: a string that already has a
-     *                                 translation — machine or human — is
-     *                                 never collected, whatever is passed.
+     * @param bool   $force_full       "Translate Again": every string of the
+     *                                 page is collected and replaced, hand
+     *                                 corrections included (self::MODE_AGAIN).
+     *                                 Otherwise only strings with no
+     *                                 translation yet are sent.
      * @return int[]|WP_Error Queue row ids that were created.
      */
     public static function dispatch_page_translation($post_id, $target_lang, $source_lang = '', $translation_type = 'on-demand', $force_full = false) {
@@ -1176,7 +1219,7 @@ class LATWAITT_TRP_Service {
             return $seen;
         }
 
-        $rows = self::collect_page_rows($post_id, $target_lang);
+        $rows = self::collect_page_rows($post_id, $target_lang, (bool) $force_full);
 
         if (is_wp_error($rows)) {
             return $rows;
@@ -1202,7 +1245,9 @@ class LATWAITT_TRP_Service {
         // A job from LATW Cloud was started by a person too, in its panel —
         // the outdated mode is asked about it as such, so
         // `latwaitt_outdated_mode` keeps seeing only the origins it documents.
-        $mode   = $force_full ? self::MODE_FULL : self::get_outdated_mode($post_id, $target_lang, $origin === 'auto' ? 'auto' : 'on-demand');
+        // Translate Again replaces the whole page: no outdated mode applies,
+        // and there is no translation left to carry along as reference.
+        $mode   = $force_full ? self::MODE_AGAIN : self::get_outdated_mode($post_id, $target_lang, $origin === 'auto' ? 'auto' : 'on-demand');
 
         $context = $mode === self::MODE_DELTA_CONTEXT
             ? self::get_carried_translations($post_id, $target_lang, $source_strings)
@@ -1396,11 +1441,16 @@ class LATWAITT_TRP_Service {
      * (it does so lazily, on the first render in that language) through its
      * own insert_strings(), so every string has a row id to key the job by.
      *
+     * With $again (Translate Again) every row of the page is collected —
+     * machine translations and hand corrections alike — instead of only the
+     * untranslated ones. Retired translation blocks (block_type 2) never are.
+     *
      * @param int    $post_id
      * @param string $target_lang
+     * @param bool   $again
      * @return array|WP_Error Rows with id, original, original_id.
      */
-    private static function collect_page_rows($post_id, $target_lang) {
+    private static function collect_page_rows($post_id, $target_lang, $again = false) {
         global $wpdb;
 
         $query = self::query();
@@ -1453,12 +1503,13 @@ class LATWAITT_TRP_Service {
             $query->insert_strings($missing, $target_lang);
         }
 
-        $statuses            = array((int) $query->get_constant_not_translated());
+        $statuses            = self::page_statuses($again);
         $status_placeholders = implode(', ', array_fill(0, count($statuses), '%d'));
 
         // A row whose original another row already carries a correction for
         // is left alone: TranslatePress resolves such duplicates itself, and
         // our cleanup after the save must never remove the corrected one.
+        // Translate Again replaces the correction too, so it skips nothing.
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only
         $sql = "SELECT d.id, d.original, d.original_id, d.block_type, d.status
                 FROM %i d
@@ -1469,13 +1520,14 @@ class LATWAITT_TRP_Service {
                   AND m.meta_value = %s
                   AND d.status IN ({$status_placeholders})
                   AND d.block_type <> 2
-                  AND h.original_id IS NULL
+                  AND (h.original_id IS NULL OR %d = 1)
                 GROUP BY d.id
                 ORDER BY d.id ASC";
 
         $params = array_merge(
             array($dict_table, $meta_table, $dict_table, (int) $query->get_constant_human_reviewed(), $meta_key, (string) $post_id),
-            $statuses
+            $statuses,
+            array($again ? 1 : 0)
         );
 
         // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- fixed fragments, values bound through prepare()
@@ -1569,9 +1621,11 @@ class LATWAITT_TRP_Service {
      * @param string $lang
      * @param int[]  $row_ids
      * @param int[]  $statuses
+     * @param bool   $again    Translate Again: a language-file translation
+     *                         (4) may be read too, when $statuses asks for it.
      * @return array
      */
-    public static function get_gettext_rows($lang, array $row_ids, array $statuses = array(0)) {
+    public static function get_gettext_rows($lang, array $row_ids, array $statuses = array(0), $again = false) {
         global $wpdb;
 
         $query    = self::query();
@@ -1579,8 +1633,11 @@ class LATWAITT_TRP_Service {
         $statuses = array_values(array_unique(array_map('intval', $statuses)));
         $table    = self::gettext_table($lang);
 
-        // A language-file translation (4) is never collected, whatever was asked.
-        $statuses = array_values(array_diff($statuses, array($query ? (int) $query->get_constant_gettext_translated_in_language_file() : 4)));
+        // A language-file translation (4) is never collected, whatever was
+        // asked — except by Translate Again, which replaces it on purpose.
+        if (!$again) {
+            $statuses = array_values(array_diff($statuses, array($query ? (int) $query->get_constant_gettext_translated_in_language_file() : 4)));
+        }
 
         if (!$query || empty($row_ids) || empty($statuses) || $table === '' || !self::table_exists($table)) {
             return array();
@@ -1816,16 +1873,64 @@ class LATWAITT_TRP_Service {
     }
 
     /**
-     * Statuses a row may still have for a job to write it: only
-     * NOT_TRANSLATED. Machine translations, corrections made by hand and
-     * language-file translations are all left as they are.
+     * Statuses a row may still have for a job to write it.
      *
-     * @param array $translation Queue row (unused; kept so a future job kind
-     *                           can widen this deliberately, in one place).
+     * Normally only NOT_TRANSLATED: machine translations, corrections made by
+     * hand and language-file translations are all left as they are. A
+     * Translate Again job (self::is_again_row()) replaces every one of them —
+     * that is the whole point of it, and the only place the rule widens.
+     *
+     * @param array $translation Queue row.
      * @return int[]
      */
     public static function writable_statuses($translation = array()) {
-        return array(self::status_not_translated());
+        return self::is_again_row($translation) ? self::all_statuses() : array(self::status_not_translated());
+    }
+
+    /**
+     * Whether a queue row is a Translate Again job: its translation_type
+     * ends in `-again` ('on-demand-again', 'cloud-again').
+     *
+     * @param array $translation Queue row.
+     * @return bool
+     */
+    public static function is_again_row($translation) {
+        $type   = is_array($translation) && isset($translation['translation_type']) ? (string) $translation['translation_type'] : '';
+        $suffix = '-' . self::MODE_AGAIN;
+
+        return $type !== '' && substr($type, -strlen($suffix)) === $suffix;
+    }
+
+    /**
+     * Every status a string row can have, from TRP_Query: not translated,
+     * machine translated, corrected by hand and — gettext only — translated
+     * by a language file. What Translate Again collects and may write.
+     *
+     * @return int[]
+     */
+    public static function all_statuses() {
+        $query = self::query();
+        if (!$query) {
+            return array(0, 1, 2, 4);
+        }
+
+        return array_values(array_unique(array(
+            (int) $query->get_constant_not_translated(),
+            (int) $query->get_constant_machine_translated(),
+            (int) $query->get_constant_human_reviewed(),
+            (int) $query->get_constant_gettext_translated_in_language_file(),
+        )));
+    }
+
+    /**
+     * Statuses a page job collects: only NOT_TRANSLATED, or every one for
+     * Translate Again.
+     *
+     * @param bool $again
+     * @return int[]
+     */
+    private static function page_statuses($again) {
+        return $again ? self::all_statuses() : array(self::status_not_translated());
     }
 
     /**
@@ -1874,7 +1979,7 @@ class LATWAITT_TRP_Service {
         $ids          = array_map('intval', array_keys($payload));
 
         if ($element_type === 'trp_gettext_job') {
-            $rows = self::get_gettext_rows($target_lang, $ids, self::writable_statuses($translation));
+            $rows = self::get_gettext_rows($target_lang, $ids, self::writable_statuses($translation), self::is_again_row($translation));
         } elseif ($element_type === 'trp_page_job' || $element_type === 'trp_string_job') {
             $rows = self::get_dictionary_rows($target_lang, $ids, self::writable_statuses($translation));
         } else {
@@ -2077,9 +2182,10 @@ class LATWAITT_TRP_Service {
         $statuses     = self::writable_statuses($translation);
         $element_type = isset($translation['element_type']) ? (string) $translation['element_type'] : '';
 
+        $again   = self::is_again_row($translation);
         $written = $element_type === 'trp_gettext_job'
-            ? self::save_gettext_translations($target_lang, $rows, $statuses)
-            : self::save_dictionary_translations($target_lang, $rows, $statuses);
+            ? self::save_gettext_translations($target_lang, $rows, $statuses, $again)
+            : self::save_dictionary_translations($target_lang, $rows, $statuses, $again);
 
         if (is_wp_error($written)) {
             return $written;
@@ -2109,26 +2215,33 @@ class LATWAITT_TRP_Service {
      * skipped too: remove_possible_duplicates() below deletes every other
      * row with the same original, and that must never be the corrected one.
      *
+     * Translate Again ($again) is the one exception: it replaces corrections
+     * on purpose, so neither guard applies and the duplicates go as well.
+     *
      * @param string $target_lang
      * @param array  $rows     row id => translated text.
      * @param int[]  $statuses Statuses a row may have to be written.
+     * @param bool   $again    A Translate Again job (self::is_again_row()).
      * @return int|WP_Error Rows written; 0 when every row had moved on.
      */
-    public static function save_dictionary_translations($target_lang, array $rows, array $statuses = array(0)) {
+    public static function save_dictionary_translations($target_lang, array $rows, array $statuses = array(0), $again = false) {
         $query = self::query();
         if (!$query) {
             return new WP_Error('trp_missing', 'TranslatePress is not active');
         }
 
-        // Human-reviewed is never writable, whatever the caller passed.
-        $statuses = array_values(array_diff(array_map('intval', $statuses), array((int) $query->get_constant_human_reviewed())));
+        // Human-reviewed is never writable, whatever the caller passed —
+        // unless this is Translate Again, which replaces it on purpose.
+        if (!$again) {
+            $statuses = array_values(array_diff(array_map('intval', $statuses), array((int) $query->get_constant_human_reviewed())));
+        }
 
         $current = self::get_dictionary_rows($target_lang, array_keys($rows), $statuses);
         if (empty($current)) {
             return 0;
         }
 
-        $protected = self::originals_with_correction($target_lang, $current);
+        $protected = $again ? array() : self::originals_with_correction($target_lang, $current);
         $machine   = (int) $query->get_constant_machine_translated();
         $update    = array();
 
@@ -2171,14 +2284,15 @@ class LATWAITT_TRP_Service {
      * Save gettext translations through TRP_Gettext_Insert_Update.
      *
      * Same guard as the dictionary path; status 4 (translated by a language
-     * file) is never writable either.
+     * file) is never writable either — again except for Translate Again.
      *
      * @param string $lang
      * @param array  $rows     row id => translated text.
      * @param int[]  $statuses
+     * @param bool   $again    A Translate Again job: 2 and 4 are writable.
      * @return int|WP_Error
      */
-    public static function save_gettext_translations($lang, array $rows, array $statuses = array(0)) {
+    public static function save_gettext_translations($lang, array $rows, array $statuses = array(0), $again = false) {
         $query = self::query();
         if (!$query) {
             return new WP_Error('trp_missing', 'TranslatePress is not active');
@@ -2189,17 +2303,19 @@ class LATWAITT_TRP_Service {
             return new WP_Error('trp_gettext_missing', 'TranslatePress gettext storage is not available');
         }
 
-        $statuses = array_values(array_diff(
-            array_map('intval', $statuses),
-            array((int) $query->get_constant_human_reviewed(), (int) $query->get_constant_gettext_translated_in_language_file())
-        ));
+        if (!$again) {
+            $statuses = array_values(array_diff(
+                array_map('intval', $statuses),
+                array((int) $query->get_constant_human_reviewed(), (int) $query->get_constant_gettext_translated_in_language_file())
+            ));
+        }
 
-        $current = self::get_gettext_rows($lang, array_keys($rows), $statuses);
+        $current = self::get_gettext_rows($lang, array_keys($rows), $statuses, $again);
         if (empty($current)) {
             return 0;
         }
 
-        $protected = self::gettext_originals_with_correction($lang, $current);
+        $protected = $again ? array() : self::gettext_originals_with_correction($lang, $current);
         $machine   = (int) $query->get_constant_machine_translated();
         $update    = array();
 

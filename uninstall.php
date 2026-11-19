@@ -24,7 +24,7 @@ if (!defined('LATWAITT_PLUGIN_DIR')) {
     define('LATWAITT_PLUGIN_DIR', plugin_dir_path(__FILE__));
 }
 if (!defined('LATWAITT_VERSION')) {
-    define('LATWAITT_VERSION', '1.0.0');
+    define('LATWAITT_VERSION', '1.0.1');
 }
 
 if (file_exists(LATWAITT_PLUGIN_DIR . 'vendor/autoload.php')) {

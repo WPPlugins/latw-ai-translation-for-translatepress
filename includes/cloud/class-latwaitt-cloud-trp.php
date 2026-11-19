@@ -23,10 +23,13 @@
  * the ones a job holds. A string translated meanwhile (by hand, or by
  * TranslatePress's own engine) is simply not written over.
  *
- * "Translate again" (`force`) cannot apply here: a string that already has a
- * translation is never translated again, machine or human (see README.md, The
- * rules of writing to TranslatePress). It is accepted and does nothing more
- * than a normal run.
+ * "Translate again" (`force`) works as on the Pages screen's Translate Again:
+ * every string of the item is read, estimated and replaced, machine
+ * translations, hand corrections (status 2) and, for a text domain,
+ * language-file translations (status 4) alike. A page carries it in its queue
+ * row (LATWAITT_TRP_Service::MODE_AGAIN), a text domain in its source_hash
+ * (LATWAITT_Cloud_Strings::AGAIN_HASH). Without `force` only what has no
+ * translation yet is sent.
  *
  * @package LATW_AI_Translation_For_TranslatePress
  */
@@ -393,11 +396,16 @@ class LATWAITT_Cloud_TRP {
      * tab) is prepared now, the way the Pages screen's Translate does. A pair
      * with nothing left to translate is left out — not an error.
      *
+     * With `force` a page LATW Cloud started is prepared as Translate Again,
+     * and a text domain sends every string; a row prepared here keeps what it
+     * was prepared as.
+     *
      * @param array $items [{type, id, locale, keys?}]
-     * @param bool  $force Accepted; changes nothing (see the class docblock).
+     * @param bool  $force Translate again (see the class docblock).
      * @return array|WP_Error
      */
     public function content(array $items, $force) {
+        $force = (bool) $force;
         if (count($items) > self::CONTENT_BATCH) {
             return new WP_Error('bad_request', sprintf('Send at most %d items', self::CONTENT_BATCH), array('status' => 400));
         }
@@ -412,7 +420,7 @@ class LATWAITT_Cloud_TRP {
                 if (!LATWAITT_Cloud_Strings::is_available()) {
                     return self::dependency_missing();
                 }
-                $entry = $this->strings->entry($id, $locale, LATWAITT_Cloud_Strings::chosen_keys(isset($item['keys']) ? $item['keys'] : null));
+                $entry = $this->strings->entry($id, $locale, LATWAITT_Cloud_Strings::chosen_keys(isset($item['keys']) ? $item['keys'] : null), $force);
                 if ($entry) {
                     $result[] = $entry;
                 }
@@ -440,7 +448,7 @@ class LATWAITT_Cloud_TRP {
                 continue;
             }
 
-            $entry = $this->prepare_page($type, $id, $locale);
+            $entry = $this->prepare_page($type, $id, $locale, $force);
             if (is_wp_error($entry)) {
                 return $entry;
             }
@@ -454,11 +462,12 @@ class LATWAITT_Cloud_TRP {
 
     /**
      * Prepare a page LATW Cloud asked for and has no row here yet: the same
-     * dispatch the Pages screen's Translate runs, with the 'cloud' origin.
+     * dispatch the Pages screen's Translate runs — or its Translate Again,
+     * with $force — with the 'cloud' origin.
      *
      * @return array|null|WP_Error The /content entry, null when there is nothing to send.
      */
-    private function prepare_page($type, $id, $locale) {
+    private function prepare_page($type, $id, $locale, $force = false) {
         $post = (int) $id > 0 ? get_post((int) $id) : null;
         // Deleted meanwhile, or never a page of this type: nothing to translate.
         if (!$post || $post->post_type !== $type || !in_array($type, $this->resource_types(), true)) {
@@ -469,7 +478,7 @@ class LATWAITT_Cloud_TRP {
             return self::item_refused($pair, sprintf('"%s" is not a language this site translates pages into', $locale));
         }
 
-        $queue_ids = LATWAITT_TRP_Service::dispatch_page_translation((int) $id, $locale, '', 'cloud');
+        $queue_ids = LATWAITT_TRP_Service::dispatch_page_translation((int) $id, $locale, '', 'cloud', (bool) $force);
         if (is_wp_error($queue_ids)) {
             if ($queue_ids->get_error_code() === 'trp_missing') {
                 return self::dependency_missing();
@@ -845,7 +854,7 @@ class LATWAITT_Cloud_TRP {
      */
     private function save_item($type, $id, $locale, $hash, array $strings) {
         if ($type === LATWAITT_Cloud_Strings::TYPE) {
-            $written = $this->strings->save($id, $locale, $strings);
+            $written = $this->strings->save($id, $locale, $strings, $hash);
 
             return is_wp_error($written) ? $written : array('translation_id' => null, 'written' => $written);
         }
@@ -923,14 +932,16 @@ class LATWAITT_Cloud_TRP {
     /**
      * Words that would be sent for the chosen items, per language and per item
      * (resource × language): the page's strings still untranslated in that
-     * language, each distinct text once — what /content would read now.
+     * language — every string with `force` — each distinct text once, what
+     * /content would read now.
      *
      * @param array    $resources [{type, id, keys?}]
      * @param string[] $locales
-     * @param bool     $force     Accepted; changes nothing.
+     * @param bool     $force     Translate again: every string counts.
      * @return array{per_locale:object, per_item:array, items:int}
      */
     public function estimate(array $resources, array $locales, $force) {
+        $force      = (bool) $force;
         $per_locale = array();
         foreach ($locales as $locale) {
             $per_locale[(string) $locale] = 0;
@@ -950,7 +961,7 @@ class LATWAITT_Cloud_TRP {
                 }
                 $keys = LATWAITT_Cloud_Strings::chosen_keys(isset($resource['keys']) ? $resource['keys'] : null);
                 foreach ($locales as $locale) {
-                    $words = $this->strings->words($id, (string) $locale, $keys);
+                    $words = $this->strings->words($id, (string) $locale, $keys, $force);
                     if ($words > 0) {
                         $per_locale[(string) $locale] += $words;
                         $per_item[] = array('type' => $type, 'id' => $id, 'locale' => (string) $locale, 'words' => $words);
@@ -969,7 +980,8 @@ class LATWAITT_Cloud_TRP {
                 if (!in_array($locale, $targets, true)) {
                     continue;
                 }
-                $words = LATWAITT_Cloud_Words::count_item($this->untranslated_texts((int) $id, $locale), $source);
+                $texts = $force ? $this->all_texts((int) $id) : $this->untranslated_texts((int) $id, $locale);
+                $words = LATWAITT_Cloud_Words::count_item($texts, $source);
                 if ($words <= 0) {
                     continue;
                 }
@@ -1275,6 +1287,17 @@ class LATWAITT_Cloud_TRP {
         $translated = $this->translations_of(array_keys($originals), $lang);
 
         return array_values(array_unique(array_diff_key($originals, $translated)));
+    }
+
+    /**
+     * The distinct texts of a page, translated or not — what Translate Again
+     * sends in any language.
+     *
+     * @param int $post_id
+     * @return string[]
+     */
+    private function all_texts($post_id) {
+        return array_values(array_unique($this->page_originals($post_id)));
     }
 
     /* ------------------------------------------------------------------
