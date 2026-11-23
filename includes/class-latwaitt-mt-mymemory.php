@@ -94,6 +94,22 @@ class LATWAITT_MT_MyMemory extends LATWAITT_MT_Provider {
         return 'latwaitt_mymemory_email';
     }
 
+    /**
+     * Always ready: the email is optional, so its absence is no missing key.
+     *
+     * The base class answers from the stored "key", which here is the email,
+     * and callers that ask the engine directly rather than going through
+     * LATWAITT_LLM_Factory::has_api_key() — TranslatePress's on-the-fly mode
+     * (LATWAITT_MT_Engine::get_api_key()) and the editor's Translate with AI
+     * button — then took MyMemory without an email for an engine with no key
+     * and translated nothing.
+     *
+     * @return bool
+     */
+    public function has_api_key() {
+        return true;
+    }
+
     public function get_model() {
         return self::DEFAULT_MODEL;
     }

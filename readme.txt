@@ -3,7 +3,7 @@ Contributors: szymon0zawadzki
 Tags: translatepress, ai translation, automatic translation, auto translate, openai
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 1.1.1
+Stable tag: 1.1.2
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -321,6 +321,9 @@ The version you have keeps working, but you stop receiving updates until you ren
 8. Pick your engine. The free version includes LATW Cloud, OpenAI, Google Gemini, Google Translate and MyMemory. Pro adds Claude, DeepL and your own model.
 
 == Changelog ==
+
+= 1.1.2 =
+* Fix: with MyMemory and no contact email, AI Translation picked as the engine under TranslatePress > Settings > Automatic Translation translated nothing, and the Translate with AI button in the TranslatePress editor did not work either. MyMemory needs no key, and both now translate with the email left empty.
 
 = 1.1.1 =
 * Fix: after pressing "Check Responses", the WP-Cron Health card on the Dashboard said "Cron is working correctly" even when WP-Cron was not running at all. A manual check no longer counts as a cron run, and the card now shows "Waiting for WP-Cron to run" until WP-Cron really runs, and "WP-Cron is not running on this site" when it does not.
