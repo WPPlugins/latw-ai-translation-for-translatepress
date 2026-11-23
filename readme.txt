@@ -3,7 +3,7 @@ Contributors: szymon0zawadzki
 Tags: translatepress, ai translation, automatic translation, auto translate, openai
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 1.0.1
+Stable tag: 1.1.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -295,7 +295,7 @@ Yes, with Pro. Pro includes an MCP server: connect your site once to Claude or C
 
 = Can I see what was translated? =
 
-Yes. The History screen shows every past translation from the Pages and String Translation screens: what was sent, what came back, the status of each job and what it cost. The Logs screen carries the technical detail. Translations made through the TranslatePress engine also appear in TranslatePress's own machine translation log.
+Yes. The History screen shows every past translation from the Pages and String Translation screens: what was sent, what came back, the status of each job and what it cost. The Logs tab in Settings carries the technical detail. Translations made through the TranslatePress engine also appear in TranslatePress's own machine translation log.
 
 = How are translations queued? =
 
@@ -321,6 +321,10 @@ The version you have keeps working, but you stop receiving updates until you ren
 8. Pick your engine. The free version includes LATW Cloud, OpenAI, Google Gemini, Google Translate and MyMemory. Pro adds Claude, DeepL and your own model.
 
 == Changelog ==
+
+= 1.1.0 =
+* **New: redesigned admin.** Every AI Translator screen has a new look.
+* **Improvement: newest AI models.** Each model family now offers only its newest model: GPT-6 Luna and Gemini 3.5 Flash Lite here, and in Pro GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Terra, Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5 and Gemini 3.8 Flash. GPT-5.x models (GPT-5.5, GPT-5.4 mini, GPT-5.4 nano) move to GPT-6: nano to GPT-6 Luna, mini to GPT-6.1 Terra, the others to GPT-6.2 Sol. GPT-6 Luna is the new default. If you had an older model selected, it switches automatically to the newest model of the same family.
 
 = 1.0.1 =
 * **New: Translate Again.** The Pages screen's "Update Translations" button is now "Translate Again": it translates a finished page again from scratch in the languages you pick and replaces every translation it has, including the ones you corrected by hand. Translate on the list still fills in only what is missing.

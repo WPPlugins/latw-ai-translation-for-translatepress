@@ -30,6 +30,7 @@ class LATWAITT_Admin {
         add_action('admin_menu', array($this, 'add_admin_menu'));
         add_action('admin_notices', array($this, 'api_key_notice'));
         add_action('admin_enqueue_scripts', array($this, 'enqueue_scripts'));
+        add_filter('admin_body_class', array($this, 'admin_body_class'));
         add_filter('plugin_action_links_' . LATWAITT_PLUGIN_BASENAME, array($this, 'plugin_action_links'));
     }
 
@@ -106,12 +107,73 @@ class LATWAITT_Admin {
     /**
      * Brand mark for page headings.
      *
-     * Unlike the sidebar icon this is the full-colour artwork, served as a
-     * plain <img> since nothing recolours it here. It sits on a dark chip (see
-     * .latwaitt-page-logo in admin.css).
+     * The full-colour artwork on a white tile (.latwaitt-page-logo in
+     * admin.css). The white artwork is the icon of the Translate button
+     * (.latwaitt-mark) and of the sidebar menu.
      */
     public static function logo_html() {
         return '<img src="' . esc_url(self::logo_url()) . '" class="latwaitt-page-logo" alt="" />';
+    }
+
+    /**
+     * Opening of a screen's heading: brand tile, product line and the title.
+     *
+     * Close it with page_header_close(); anything echoed in between (buttons
+     * of the screen) sits on the right of the title.
+     *
+     * @param string $title Screen title, already translated.
+     */
+    public static function page_header_open($title) {
+        echo '<div class="latwaitt-head">';
+        echo wp_kses_post(self::logo_html());
+        echo '<div class="latwaitt-head-title">';
+        echo '<span class="latwaitt-eyebrow">LATW for TranslatePress</span>';
+        echo '<h1 class="wp-heading-inline">' . esc_html($title) . '</h1>';
+        echo '</div>';
+        echo '<div class="latwaitt-head-actions">';
+    }
+
+    /**
+     * Close of page_header_open(). WordPress moves the admin notices right
+     * below the `wp-header-end` marker, so they never split the heading.
+     */
+    public static function page_header_close() {
+        echo '</div></div><hr class="wp-header-end">';
+    }
+
+    /**
+     * Docs and Support buttons for the heading of the Dashboard and Settings screens.
+     * Echo it between page_header_open() and page_header_close().
+     */
+    public static function page_help_buttons() {
+        $subject = rawurlencode('LATW for TranslatePress ' . LATWAITT_VERSION . ' — support');
+        ?>
+        <a class="button" href="https://docs.latw.ai/latw-for-translatepress/" target="_blank" rel="noopener noreferrer">
+            <span class="dashicons dashicons-book-alt" aria-hidden="true"></span>
+            <?php esc_html_e('Docs', 'latw-ai-translation-for-translatepress'); ?>
+            <span class="screen-reader-text"><?php esc_html_e('(opens in a new tab)', 'latw-ai-translation-for-translatepress'); ?></span>
+        </a>
+        <a class="button" href="<?php echo esc_url('mailto:szymon.zawadzki@latw.ai?subject=' . $subject); ?>">
+            <span class="dashicons dashicons-email-alt" aria-hidden="true"></span>
+            <?php esc_html_e('Support', 'latw-ai-translation-for-translatepress'); ?>
+        </a>
+        <?php
+    }
+
+    /**
+     * Marks the plugin's own screens, so the stylesheet is scoped to them.
+     *
+     * @param string $classes Space-separated body classes.
+     * @return string
+     */
+    public function admin_body_class($classes) {
+        $screen = function_exists('get_current_screen') ? get_current_screen() : null;
+
+        if ($screen && strpos($screen->id, 'latwaitt') !== false) {
+            $classes .= ' latwaitt-ui';
+        }
+
+        return $classes;
     }
 
     /* ------------------------------------------------------------------
@@ -135,9 +197,6 @@ class LATWAITT_Admin {
             // in the add-on, and in every link below.
             'latwaitt-translations'        => array(__('Pages', 'latw-ai-translation-for-translatepress'), 'render_translations'),
             'latwaitt-string-translations' => array(__('String Translation', 'latw-ai-translation-for-translatepress'), 'render_string_translations'),
-            'latwaitt-history'             => array(__('History', 'latw-ai-translation-for-translatepress'), 'render_history'),
-            'latwaitt-settings'            => array(__('Settings', 'latw-ai-translation-for-translatepress'), 'render_settings'),
-            'latwaitt-logs'                => array(__('Logs', 'latw-ai-translation-for-translatepress'), 'render_logs'),
         );
 
         foreach ($submenus as $slug => $item) {
@@ -152,16 +211,46 @@ class LATWAITT_Admin {
         }
 
         /**
-         * Fires after the core has registered its admin menu.
+         * Fires after the translation screens, before History and Settings.
          *
          * Add-ons append their own submenus here — the Pro add-on puts the
-         * Glossary back this way. The capability stays a hard
-         * 'manage_options' on both sides: a filterable capability is worth
-         * only as much as its weakest caller.
+         * Glossary back this way, right below String Translation. The
+         * capability stays a hard 'manage_options' on both sides: a
+         * filterable capability is worth only as much as its weakest caller.
          *
          * @param string $parent_slug The menu these pages hang under.
          */
         do_action('latwaitt_admin_menu', self::MENU_SLUG);
+
+        $submenus = array(
+            'latwaitt-history'  => array(__('History', 'latw-ai-translation-for-translatepress'), 'render_history'),
+            'latwaitt-settings' => array(__('Settings', 'latw-ai-translation-for-translatepress'), 'render_settings'),
+        );
+
+        foreach ($submenus as $slug => $item) {
+            add_submenu_page(
+                self::MENU_SLUG,
+                $item[0],
+                $item[0],
+                'manage_options',
+                $slug,
+                array($this, $item[1])
+            );
+        }
+
+        // The logs are the last Settings tab now. The old address stays
+        // registered, off the menu, and only sends bookmarks there.
+        $latwaitt_logs_hook = add_submenu_page(
+            'options.php',
+            __('Logs', 'latw-ai-translation-for-translatepress'),
+            __('Logs', 'latw-ai-translation-for-translatepress'),
+            'manage_options',
+            'latwaitt-logs',
+            '__return_null'
+        );
+        if ($latwaitt_logs_hook) {
+            add_action('load-' . $latwaitt_logs_hook, array($this, 'redirect_logs'));
+        }
     }
 
     /**
@@ -333,6 +422,7 @@ class LATWAITT_Admin {
                 'colTranslation'    => __('Translation', 'latw-ai-translation-for-translatepress'),
                 'close'             => __('Close', 'latw-ai-translation-for-translatepress'),
                 'error'             => __('Error', 'latw-ai-translation-for-translatepress'),
+                'unsavedChanges'    => __('Unsaved changes', 'latw-ai-translation-for-translatepress'),
             ),
         )));
     }
@@ -828,7 +918,18 @@ class LATWAITT_Admin {
         LATWAITT()->settings->render();
     }
 
-    public function render_logs() {
+    /**
+     * Old Logs screen: send it to the Logs tab of Settings.
+     */
+    public function redirect_logs() {
+        wp_safe_redirect(admin_url('admin.php?page=latwaitt-settings&tab=logs'));
+        exit;
+    }
+
+    /**
+     * Logs tab of Settings — no form, only the end of the log file.
+     */
+    public static function render_logs_tab() {
         $latwaitt_logger = LATWAITT()->logger;
         $latwaitt_logs   = $latwaitt_logger->get_recent_logs(200);
 

@@ -120,16 +120,23 @@ OUTPUT FORMAT:
         // list the settings select is validated against, add-on models
         // included — so a stale choice falls back to the configured model
         // instead of being sent to an API that rejects it.
-        if ($this->model_override !== '' && array_key_exists($this->model_override, LATWAITT_Settings::get_models(self::PROVIDER))) {
-            return $this->model_override;
+        $models = LATWAITT_Settings::get_models(self::PROVIDER);
+
+        if ($this->model_override !== '') {
+            $override = LATWAITT_Settings::migrate_model($this->model_override);
+
+            if (array_key_exists($override, $models)) {
+                return $override;
+            }
         }
 
-        // The stored choice is held to the same catalogue: a model that has
-        // since left it (retired, or offered by an add-on that is no longer
-        // licensed) falls back to the default instead of failing every job.
-        $model = (string) get_option('latwaitt_openai_model', self::DEFAULT_MODEL);
+        // The stored choice is held to the same catalogue. A retired model is
+        // first mapped to the newest model of its family; only a model with
+        // no successor in the catalogue (offered by an add-on that is no
+        // longer licensed) falls back to the default instead of failing every job.
+        $model = LATWAITT_Settings::migrate_model((string) get_option('latwaitt_openai_model', self::DEFAULT_MODEL));
 
-        return array_key_exists($model, LATWAITT_Settings::get_models(self::PROVIDER)) ? $model : self::DEFAULT_MODEL;
+        return array_key_exists($model, $models) ? $model : self::DEFAULT_MODEL;
     }
 
     public function get_provider_fields() {

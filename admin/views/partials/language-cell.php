@@ -2,14 +2,13 @@
 /**
  * One row's language cell, shared by the page and string listings.
  *
- * Every target language gets a row, finished or not, so the cell shows the
- * whole picture. Only unfinished languages can be ticked, and they start
- * ticked: this plugin sends only strings that have no translation yet and
- * never replaces one, so a finished language has nothing to send and its box
- * is disabled rather than offered and then answered with "already complete".
- * The queue handler checks the same thing on the server (dispatch collects
- * untranslated strings only), so the disabled box is presentation, not the
- * gate.
+ * Every target language gets a pill, finished or not, so the cell shows the
+ * whole picture. Only the languages that still have work to send start ticked
+ * (missing, outdated, not read yet); a finished language is muted and
+ * unticked but can be ticked: the queue handler then reports it as "already
+ * complete" and sends nothing, because dispatch collects untranslated strings
+ * only (Translate Again, which replaces everything, is the modal's job). The
+ * handler checks that on the server, so the box is a convenience, not the gate.
  *
  * A language with an in-flight job is disabled and marked, so a second job
  * cannot be queued for work already running.
@@ -41,65 +40,81 @@ $latwaitt_lc_all_class = isset($latwaitt_lc_all_class) ? $latwaitt_lc_all_class 
 $latwaitt_lc_id_name  = isset($latwaitt_lc_string_id) ? 'data-string-id' : 'data-post-id';
 $latwaitt_lc_id_value = isset($latwaitt_lc_string_id) ? $latwaitt_lc_string_id : $latwaitt_lc_object_id;
 
-// "All languages" mirrors the per-language defaults: every box that can be
-// ticked starts ticked, so it is ticked whenever there is one, and disabled
-// when there is none.
+// "All languages" mirrors the per-language defaults: it is ticked when every
+// box that can be ticked is, so one finished language leaves it unticked, and
+// it is disabled when no box can be ticked at all (every job already running).
 $latwaitt_lc_any_enabled = false;
+$latwaitt_lc_all_needed  = true;
 foreach ($latwaitt_lc_langs as $latwaitt_lc_lang) {
-    if ($latwaitt_lc_lang['state'] !== 'translated' && empty($latwaitt_lc_lang['queue_status'])) {
-        $latwaitt_lc_any_enabled = true;
-        break;
+    if (!empty($latwaitt_lc_lang['queue_status'])) {
+        continue;
+    }
+    $latwaitt_lc_any_enabled = true;
+    if ($latwaitt_lc_lang['state'] === 'translated') {
+        $latwaitt_lc_all_needed = false;
     }
 }
 ?>
-<div class="latwaitt-language-links">
+<div class="latwaitt-language-checkboxes">
     <label class="latwaitt-lang-checkbox-label latwaitt-lang-all">
         <input type="checkbox" class="<?php echo esc_attr($latwaitt_lc_all_class); ?>"
                <?php echo esc_attr($latwaitt_lc_id_name); ?>="<?php echo esc_attr($latwaitt_lc_id_value); ?>"
-               <?php checked($latwaitt_lc_any_enabled); ?>
+               <?php checked($latwaitt_lc_any_enabled && $latwaitt_lc_all_needed); ?>
                <?php disabled(!$latwaitt_lc_any_enabled); ?>>
         <strong><?php esc_html_e('All Languages', 'latw-ai-translation-for-translatepress'); ?></strong>
     </label>
 
     <?php foreach ($latwaitt_lc_langs as $latwaitt_lc_lang): ?>
         <?php
-        $latwaitt_lc_state    = $latwaitt_lc_lang['state'];
-        $latwaitt_lc_queue    = !empty($latwaitt_lc_lang['queue_status']) ? $latwaitt_lc_lang['queue_status'] : '';
-        $latwaitt_lc_active   = $latwaitt_lc_queue !== '';
-        $latwaitt_lc_done     = ($latwaitt_lc_state === 'translated');
-        $latwaitt_lc_disabled = $latwaitt_lc_active || $latwaitt_lc_done;
+        $latwaitt_lc_state  = $latwaitt_lc_lang['state'];
+        $latwaitt_lc_queue  = !empty($latwaitt_lc_lang['queue_status']) ? $latwaitt_lc_lang['queue_status'] : '';
+        $latwaitt_lc_active = $latwaitt_lc_queue !== '';
 
-        switch ($latwaitt_lc_state) {
-            case 'translated':
-                $latwaitt_lc_icon  = 'dashicons-yes-alt';
-                $latwaitt_lc_color = '#46b450';
-                $latwaitt_lc_title = __('Fully translated — nothing left to send', 'latw-ai-translation-for-translatepress');
-                break;
-            case 'outdated':
-                $latwaitt_lc_icon  = 'dashicons-warning';
-                $latwaitt_lc_color = '#dba617';
-                $latwaitt_lc_title = __('Partly translated — new text has appeared since', 'latw-ai-translation-for-translatepress');
-                break;
-            default:
-                $latwaitt_lc_icon  = 'dashicons-minus';
-                $latwaitt_lc_color = '#c3c4c7';
-                $latwaitt_lc_title = __('Not translated yet', 'latw-ai-translation-for-translatepress');
+        // LATW Cloud translates a row on its own servers; it counts as
+        // running here, since nothing on this site waits to send it.
+        $latwaitt_lc_cloud   = ($latwaitt_lc_queue === 'cloud');
+        $latwaitt_lc_running = ($latwaitt_lc_queue === 'in_progress' || $latwaitt_lc_cloud);
+
+        if ($latwaitt_lc_active) {
+            $latwaitt_lc_class = $latwaitt_lc_running ? 'is-progress' : 'is-queued';
+            if ($latwaitt_lc_cloud) {
+                $latwaitt_lc_title = __('In LATW Cloud', 'latw-ai-translation-for-translatepress');
+            } elseif ($latwaitt_lc_running) {
+                $latwaitt_lc_title = __('Translating…', 'latw-ai-translation-for-translatepress');
+            } else {
+                $latwaitt_lc_title = __('Queued', 'latw-ai-translation-for-translatepress');
+            }
+        } elseif ($latwaitt_lc_state === 'translated') {
+            $latwaitt_lc_class = 'is-current';
+            $latwaitt_lc_title = __('Fully translated — nothing left to send', 'latw-ai-translation-for-translatepress');
+        } elseif ($latwaitt_lc_state === 'outdated') {
+            $latwaitt_lc_class = 'is-outdated';
+            $latwaitt_lc_title = __('Partly translated — new text has appeared since', 'latw-ai-translation-for-translatepress');
+        } elseif ($latwaitt_lc_state === 'unseen') {
+            $latwaitt_lc_class = '';
+            $latwaitt_lc_title = '';
+        } else {
+            $latwaitt_lc_class = 'is-missing';
+            $latwaitt_lc_title = __('Not translated yet', 'latw-ai-translation-for-translatepress');
         }
         ?>
-        <div class="latwaitt-lang-row<?php echo $latwaitt_lc_disabled ? ' latwaitt-lang-disabled' : ''; ?>"
-             data-lang-code="<?php echo esc_attr($latwaitt_lc_lang['code']); ?>">
+        <label class="latwaitt-lang-checkbox-label<?php echo $latwaitt_lc_active ? ' latwaitt-lang-disabled' : ''; ?>"
+               data-lang-code="<?php echo esc_attr($latwaitt_lc_lang['code']); ?>"
+               <?php echo $latwaitt_lc_title !== '' ? 'title="' . esc_attr($latwaitt_lc_title) . '"' : ''; ?>>
             <input type="checkbox" class="<?php echo esc_attr($latwaitt_lc_cb_class); ?>"
                    <?php echo esc_attr($latwaitt_lc_id_name); ?>="<?php echo esc_attr($latwaitt_lc_id_value); ?>"
                    data-lang-code="<?php echo esc_attr($latwaitt_lc_lang['code']); ?>"
                    data-state="<?php echo esc_attr($latwaitt_lc_state); ?>"
                    value="<?php echo esc_attr($latwaitt_lc_lang['code']); ?>"
                    <?php echo $latwaitt_lc_active ? ' data-active-status="' . esc_attr($latwaitt_lc_queue) . '"' : ''; ?>
-                   <?php disabled($latwaitt_lc_disabled); ?>
-                   <?php checked(!$latwaitt_lc_disabled); ?>>
-
-            <span class="latwaitt-lang-name"><?php echo esc_html($latwaitt_lc_lang['label']); ?></span>
-
-            <?php if (!empty($latwaitt_lc_lang['untranslated'])): ?>
+                   <?php disabled($latwaitt_lc_active); ?>
+                   <?php checked(!$latwaitt_lc_active && $latwaitt_lc_state !== 'translated'); ?>>
+            <?php echo esc_html($latwaitt_lc_lang['label']); ?>
+            <?php if ($latwaitt_lc_class !== ''): ?>
+                <span class="latwaitt-lang-state <?php echo esc_attr($latwaitt_lc_class); ?>" aria-hidden="true"></span>
+                <span class="screen-reader-text">(<?php echo esc_html($latwaitt_lc_title); ?>)</span>
+            <?php endif; ?>
+            <?php if (!empty($latwaitt_lc_lang['untranslated']) && !$latwaitt_lc_active): ?>
                 <span class="latwaitt-lang-count">
                     <?php
                     echo esc_html(sprintf(
@@ -110,33 +125,9 @@ foreach ($latwaitt_lc_langs as $latwaitt_lc_lang) {
                     ?>
                 </span>
             <?php endif; ?>
-
-            <?php if ($latwaitt_lc_state !== 'unseen'): ?>
-            <span class="dashicons <?php echo esc_attr($latwaitt_lc_icon); ?> latwaitt-lang-state"
-                  style="color: <?php echo esc_attr($latwaitt_lc_color); ?>;"
-                  title="<?php echo esc_attr($latwaitt_lc_title); ?>"></span>
+            <?php if ($latwaitt_lc_cloud): ?>
+                <span class="latwaitt-queue-indicator latwaitt-queue-progress"><?php echo esc_html($latwaitt_lc_title); ?></span>
             <?php endif; ?>
-
-            <?php if ($latwaitt_lc_active): ?>
-                <?php
-                // LATW Cloud translates a row on its own servers; it counts as
-                // running here, since nothing on this site waits to send it.
-                $latwaitt_lc_cloud   = ($latwaitt_lc_queue === 'cloud');
-                $latwaitt_lc_running = ($latwaitt_lc_queue === 'in_progress' || $latwaitt_lc_cloud);
-                if ($latwaitt_lc_cloud) {
-                    $latwaitt_lc_label = __('In LATW Cloud', 'latw-ai-translation-for-translatepress');
-                } elseif ($latwaitt_lc_running) {
-                    $latwaitt_lc_label = __('Translating…', 'latw-ai-translation-for-translatepress');
-                } else {
-                    $latwaitt_lc_label = __('Queued', 'latw-ai-translation-for-translatepress');
-                }
-                ?>
-                <span class="latwaitt-queue-indicator latwaitt-queue-<?php echo $latwaitt_lc_running ? 'progress' : 'queued'; ?>"
-                      title="<?php echo esc_attr($latwaitt_lc_label); ?>">
-                    <?php echo $latwaitt_lc_cloud ? '☁️' : ($latwaitt_lc_running ? '⚙️' : '⏳'); ?>
-                    <?php echo esc_html($latwaitt_lc_label); ?>
-                </span>
-            <?php endif; ?>
-        </div>
+        </label>
     <?php endforeach; ?>
 </div>

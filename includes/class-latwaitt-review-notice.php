@@ -514,7 +514,7 @@ class LATWAITT_Review_Notice {
      */
     public static function render_dashboard_card() {
         ?>
-        <div class="latwaitt-card latwaitt-review-card" style="height: min-content;">
+        <div class="latwaitt-card latwaitt-review-card">
             <div class="latwaitt-review-card-stars" aria-hidden="true">
                 <?php for ($star = 0; $star < 5; $star++) : ?>
                     <span class="dashicons dashicons-star-filled"></span>

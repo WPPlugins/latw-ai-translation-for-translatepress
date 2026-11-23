@@ -13,8 +13,8 @@ $latwaitt_next_url  = add_query_arg(array_merge($latwaitt_base_args, array('page
 $latwaitt_last_url  = add_query_arg(array_merge($latwaitt_base_args, array('paged' => $latwaitt_total_pages)), admin_url('admin.php'));
 ?>
 <div class="wrap">
-    <h1 class="wp-heading-inline"><?php echo wp_kses_post(LATWAITT_Admin::logo_html()); ?><?php esc_html_e('Translation History', 'latw-ai-translation-for-translatepress'); ?></h1>
-    <hr class="wp-header-end">
+    <?php LATWAITT_Admin::page_header_open(__('Translation History', 'latw-ai-translation-for-translatepress')); ?>
+    <?php LATWAITT_Admin::page_header_close(); ?>
 
     <?php if (empty($latwaitt_rows)): ?>
         <div class="notice notice-info"><p><?php esc_html_e('No translation records found.', 'latw-ai-translation-for-translatepress'); ?></p></div>
@@ -58,7 +58,8 @@ $latwaitt_last_url  = add_query_arg(array_merge($latwaitt_base_args, array('page
     </div>
     <?php endif; ?>
 
-    <table id="latwaitt-history-table" class="wp-list-table widefat fixed striped" style="min-width:1500px">
+    <div class="latwaitt-table-scroll">
+    <table id="latwaitt-history-table" class="wp-list-table widefat fixed striped">
         <thead>
             <tr>
                 <th style="width:50px"><?php esc_html_e('ID', 'latw-ai-translation-for-translatepress'); ?></th>
@@ -78,7 +79,7 @@ $latwaitt_last_url  = add_query_arg(array_merge($latwaitt_base_args, array('page
         <tbody>
             <?php foreach ($latwaitt_rows as $latwaitt_row): ?>
             <tr>
-                <td><?php echo esc_html($latwaitt_row['id']); ?></td>
+                <td class="latwaitt-num"><?php echo esc_html($latwaitt_row['id']); ?></td>
                 <td>
                     <?php
                     if (LATWAITT_Queue::is_string_job($latwaitt_row['element_type'] ?? '')) {
@@ -140,7 +141,7 @@ $latwaitt_last_url  = add_query_arg(array_merge($latwaitt_base_args, array('page
                 <td>
                     <?php echo esc_html($latwaitt_row['model'] ?? '—'); ?>
                     <?php if (!$latwaitt_is_mt && !empty($latwaitt_row['reasoning_effort'])): ?>
-                        <br><small><?php echo esc_html($latwaitt_row['reasoning_effort']); ?></small>
+                        <br><small class="latwaitt-mono-meta"><?php echo esc_html($latwaitt_row['reasoning_effort']); ?></small>
                     <?php endif; ?>
                 </td>
                 <td>
@@ -173,7 +174,7 @@ $latwaitt_last_url  = add_query_arg(array_merge($latwaitt_base_args, array('page
                 </td>
                 <td>
                     <?php if (!empty($latwaitt_row['error_message'])): ?>
-                        <span title="<?php echo esc_attr($latwaitt_row['error_message']); ?>" style="cursor:help;">
+                        <span class="latwaitt-error-text" title="<?php echo esc_attr($latwaitt_row['error_message']); ?>">
                             <?php echo esc_html(mb_strimwidth($latwaitt_row['error_message'], 0, 60, '…')); ?>
                         </span>
                     <?php else: ?>
@@ -210,6 +211,7 @@ $latwaitt_last_url  = add_query_arg(array_merge($latwaitt_base_args, array('page
             <?php endforeach; ?>
         </tbody>
     </table>
+    </div>
 
     <!-- Pagination Bottom -->
     <?php if ($latwaitt_total_pages > 1): ?>

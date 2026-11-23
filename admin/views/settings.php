@@ -13,6 +13,11 @@ if (!defined('ABSPATH')) {
 $latwaitt_current_tab = isset($_GET['tab']) ? sanitize_text_field(wp_unslash($_GET['tab'])) : 'general';
 $latwaitt_tabs        = LATWAITT_Settings::get_tabs();
 
+// Logs are not a setting, so the tab always comes last, after any tab an
+// extension adds (the licence of the Pro add-on included).
+unset($latwaitt_tabs['logs']);
+$latwaitt_tabs['logs'] = __('Logs', 'latw-ai-translation-for-translatepress');
+
 // An unknown tab (a Pro tab with the add-on switched off) falls back to the first one.
 if (!isset($latwaitt_tabs[$latwaitt_current_tab])) {
     $latwaitt_current_tab = (string) array_key_first($latwaitt_tabs);
@@ -20,7 +25,9 @@ if (!isset($latwaitt_tabs[$latwaitt_current_tab])) {
 ?>
 
 <div class="wrap">
-    <h1><?php echo wp_kses_post(LATWAITT_Admin::logo_html()); ?><?php esc_html_e('LATW AI Translation for TranslatePress — Settings', 'latw-ai-translation-for-translatepress'); ?></h1>
+    <?php LATWAITT_Admin::page_header_open(__('Settings', 'latw-ai-translation-for-translatepress')); ?>
+    <?php LATWAITT_Admin::page_help_buttons(); ?>
+    <?php LATWAITT_Admin::page_header_close(); ?>
 
     <?php
     // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display parameter only
@@ -151,7 +158,7 @@ if (!isset($latwaitt_tabs[$latwaitt_current_tab])) {
 
                         <?php foreach ($latwaitt_provider_fields as $latwaitt_pid => $latwaitt_field): ?>
                             <?php if (empty($latwaitt_field['is_mt'])) { continue; } ?>
-                            <div class="notice notice-warning inline latwaitt-provider-row" style="margin:1em 0 0;" data-provider="<?php echo esc_attr($latwaitt_pid); ?>">
+                            <div class="notice notice-warning inline latwaitt-provider-row latwaitt-field-notice" data-provider="<?php echo esc_attr($latwaitt_pid); ?>">
                                 <p>
                                     <strong><?php
                                     printf(
@@ -264,8 +271,8 @@ if (!isset($latwaitt_tabs[$latwaitt_current_tab])) {
                                 echo wp_kses_post($latwaitt_freemium->get_pro_feature_notice_html(
                                     __('The Pro version uses all the latest models, which will improve the quality and accuracy of your translations.', 'latw-ai-translation-for-translatepress'),
                                     array(
-                                        __('OpenAI — GPT-6 Astra, GPT-6.1 Sol and GPT-6.1 Terra.', 'latw-ai-translation-for-translatepress'),
-                                        __('Claude — Fable 5.1, Opus 5.5, Sonnet 5.5 and Haiku 5.5.', 'latw-ai-translation-for-translatepress'),
+                                        __('OpenAI — GPT-6.2 Astra, GPT-6.2 Sol and GPT-6.1 Terra.', 'latw-ai-translation-for-translatepress'),
+                                        __('Claude — Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5.', 'latw-ai-translation-for-translatepress'),
                                         __('Gemini — 3.8 Flash.', 'latw-ai-translation-for-translatepress'),
                                         __('DeepL — dedicated translation engine with formality control.', 'latw-ai-translation-for-translatepress'),
                                         __('Any OpenAI-compatible endpoint — your own model on your own server, or OpenRouter and Groq.', 'latw-ai-translation-for-translatepress'),
@@ -308,7 +315,7 @@ if (!isset($latwaitt_tabs[$latwaitt_current_tab])) {
                         </select>
                         <p class="description"><?php esc_html_e('How each translation is sent to the engine and when the result comes back.', 'latw-ai-translation-for-translatepress'); ?></p>
 
-                        <ul class="description" style="margin:0.75em 0 0; list-style:disc; padding-left:1.5em;">
+                        <ul class="description latwaitt-desc-list">
                             <li>
                                 <strong><?php esc_html_e('Synchronous', 'latw-ai-translation-for-translatepress'); ?></strong>
                                 — <?php esc_html_e('the cron calls the engine and waits for the answer in the same run, so the translation appears within a minute or two. Full price. Best for short content (terms, titles, strings) and for seeing results immediately while you set things up.', 'latw-ai-translation-for-translatepress'); ?>
@@ -325,14 +332,14 @@ if (!isset($latwaitt_tabs[$latwaitt_current_tab])) {
                             </li>
                         </ul>
 
-                        <div class="notice notice-warning inline" style="margin:1em 0 0;">
+                        <div class="notice notice-warning inline latwaitt-field-notice">
                             <p>
                                 <strong><?php esc_html_e('Long content in Synchronous mode can fail.', 'latw-ai-translation-for-translatepress'); ?></strong>
                                 <?php esc_html_e('One long post is a single HTTP request that can take minutes, so it may be cut short by a PHP, web-server or proxy timeout, and the whole translation is then retried from scratch. For long posts and bulk jobs pick Batch (or Background on OpenAI).', 'latw-ai-translation-for-translatepress'); ?>
                             </p>
                         </div>
 
-                        <p class="description" style="margin-top:1em;">
+                        <p class="description latwaitt-desc-gap">
                             <?php esc_html_e('Not every mode is available everywhere: Background works only with OpenAI, and the machine-translation engines are synchronous only. Those split content into many small requests, so Synchronous is safe for long posts there too.', 'latw-ai-translation-for-translatepress'); ?>
                         </p>
                     </td>
@@ -371,14 +378,16 @@ if (!isset($latwaitt_tabs[$latwaitt_current_tab])) {
                             echo wp_kses_post(LATWAITT_Cloud::managed_notice_html(__('This site is connected to LATW Cloud: its target languages are set in LATW Cloud.', 'latw-ai-translation-for-translatepress')));
                         }
                         $latwaitt_selected_languages = get_option('latwaitt_target_languages', array());
-                        foreach ($latwaitt_languages as $latwaitt_lang_code => $latwaitt_lang_data):
                         ?>
-                            <label style="display: block; margin-bottom: 5px;">
+                        <div class="latwaitt-choice-grid">
+                        <?php foreach ($latwaitt_languages as $latwaitt_lang_code => $latwaitt_lang_data): ?>
+                            <label class="latwaitt-choice">
                                 <input type="checkbox" name="latwaitt_target_languages[]" value="<?php echo esc_attr($latwaitt_lang_code); ?>"
                                        <?php checked(in_array($latwaitt_lang_code, $latwaitt_selected_languages)); ?> <?php disabled($latwaitt_languages_locked); ?>>
                                 <?php echo esc_html($latwaitt_lang_data['display_name'] ?? $latwaitt_lang_code); ?>
                             </label>
                         <?php endforeach; ?>
+                        </div>
                         <p class="description"><?php esc_html_e('The TranslatePress languages the Pages and String Translation screens translate into.', 'latw-ai-translation-for-translatepress'); ?></p>
                     </td>
                 </tr>
@@ -467,7 +476,7 @@ if (!isset($latwaitt_tabs[$latwaitt_current_tab])) {
                 ?>
             </table>
 
-            <h2 class="title"><?php esc_html_e('TranslatePress', 'latw-ai-translation-for-translatepress'); ?></h2>
+            <h2 class="title latwaitt-section-title"><?php esc_html_e('TranslatePress', 'latw-ai-translation-for-translatepress'); ?></h2>
             <p><?php esc_html_e('How this plugin works inside TranslatePress itself: as its automatic translation engine, and in its Translation Editor.', 'latw-ai-translation-for-translatepress'); ?></p>
             <?php if (LATWAITT_Cloud_Connection::is_connected()): ?>
                 <div class="notice notice-info inline"><p>
@@ -561,6 +570,8 @@ if (!isset($latwaitt_tabs[$latwaitt_current_tab])) {
             </table>
             <?php submit_button(); ?>
     </form>
+        <?php elseif ($latwaitt_current_tab === 'logs'): ?>
+            <?php LATWAITT_Admin::render_logs_tab(); ?>
         <?php else: ?>
             <?php
             /**

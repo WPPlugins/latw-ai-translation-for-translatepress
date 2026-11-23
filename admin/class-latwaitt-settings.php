@@ -64,6 +64,126 @@ class LATWAITT_Settings {
     }
 
     /**
+     * Retired model id => the newest model of the same family.
+     *
+     * One place for the whole plugin family. Every model type offers only its
+     * newest model, so an id that left a catalogue is not "unknown" — it has a
+     * successor, and a site that had it saved must land on that successor, not
+     * on the engine's default (the cheapest model). The Pro add-on adds its
+     * own part through the `latwaitt_model_migrations` filter.
+     *
+     * A key ending in `*` matches by prefix (`claude-opus-4*`).
+     *
+     * @return array<string,string>
+     */
+    public static function get_model_migrations() {
+        $migrations = array(
+            'gpt-5.6-luna' => 'gpt-6-luna',
+            // The whole GPT-5.x line moved to GPT-6: nano to Luna, mini to
+            // Terra, the rest to Sol. Terra and Sol are Pro models; on a
+            // free-only site the catalogue check falls back to Luna.
+            'gpt-5-nano'   => 'gpt-6-luna',
+            'gpt-5.4-nano' => 'gpt-6-luna',
+            'gpt-5-mini'   => 'gpt-6.1-terra',
+            'gpt-5.4-mini' => 'gpt-6.1-terra',
+            'gpt-5'        => 'gpt-6.2-sol',
+            'gpt-5.1'      => 'gpt-6.2-sol',
+            'gpt-5.2'      => 'gpt-6.2-sol',
+            'gpt-5.4'      => 'gpt-6.2-sol',
+            'gpt-5.5'      => 'gpt-6.2-sol',
+        );
+
+        /**
+         * Retired model id => replacement.
+         *
+         * @param array<string,string> $migrations
+         */
+        $migrations = apply_filters('latwaitt_model_migrations', $migrations);
+
+        return is_array($migrations) ? $migrations : array();
+    }
+
+    /**
+     * The current id for a stored model id.
+     *
+     * Ids that are not retired come back unchanged, so callers can pass any
+     * stored value. Whether the result is offered right now is still the
+     * catalogue's call (get_models()).
+     *
+     * @param string $model
+     * @return string
+     */
+    public static function migrate_model($model) {
+        $model = (string) $model;
+
+        if ($model === '') {
+            return $model;
+        }
+
+        $migrations = self::get_model_migrations();
+
+        if (isset($migrations[$model])) {
+            return (string) $migrations[$model];
+        }
+
+        foreach ($migrations as $old => $new) {
+            $old = (string) $old;
+            if (substr($old, -1) === '*' && strpos($model, substr($old, 0, -1)) === 0) {
+                return (string) $new;
+            }
+        }
+
+        return $model;
+    }
+
+    /**
+     * Rewrites one saved model option to the current id, so the settings
+     * screen shows the model the site actually runs. Idempotent.
+     *
+     * @param string $option Option holding a plain model id.
+     * @return bool Whether the option was changed.
+     */
+    public static function migrate_model_option($option) {
+        $stored = get_option($option, null);
+
+        if (!is_string($stored) || $stored === '') {
+            return false;
+        }
+
+        $migrated = self::migrate_model($stored);
+
+        if ($migrated === $stored) {
+            return false;
+        }
+
+        update_option($option, $migrated);
+
+        return true;
+    }
+
+    /**
+     * Upgrades every saved model choice of the core, once a retired id is
+     * found. Cheap and idempotent, so it runs on every request after the
+     * add-on has attached its part of the map (init @31).
+     */
+    public static function migrate_stored_models() {
+        self::migrate_model_option('latwaitt_openai_model');
+        self::migrate_model_option('latwaitt_gemini_model');
+
+        // "provider:model", or '' for the engine's own default.
+        $choice = get_option('latwaitt_engine_model', '');
+
+        if (is_string($choice) && strpos($choice, ':') !== false) {
+            list($provider, $model) = explode(':', $choice, 2);
+            $migrated = self::migrate_model($model);
+
+            if ($migrated !== $model) {
+                update_option('latwaitt_engine_model', $provider . ':' . $migrated);
+            }
+        }
+    }
+
+    /**
      * What each engine needs on the settings screen.
      *
      * Built from the engines themselves, so adding one needs no new markup

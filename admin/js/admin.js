@@ -336,29 +336,39 @@
 
         /**
          * Mark one language as in-flight: block the box so the same job cannot be
-         * sent twice, and show the queued indicator next to it.
+         * sent twice, and show the language as queued. Its previous state icon
+         * comes back if the request fails (unmarkLanguageQueued).
          */
         function markLanguageQueued($checkbox) {
             $checkbox.prop('disabled', true).prop('checked', false);
 
-            var $row = $checkbox.closest('.latwaitt-lang-row');
-            $row.addClass('latwaitt-lang-disabled');
+            var $label = $checkbox.closest('.latwaitt-lang-checkbox-label');
+            $label.addClass('latwaitt-lang-disabled');
 
-            if (!$row.find('.latwaitt-queue-indicator').length) {
-                $row.append('<span class="latwaitt-queue-indicator latwaitt-queue-queued">⏳ ' + escapeHtml(latwaittText('queued', 'Queued')) + '</span>');
+            var $state = $label.find('.latwaitt-lang-state');
+            if ($state.length) {
+                $state.data('latwaittPrev', $state.attr('class')).attr('class', 'latwaitt-lang-state is-queued');
+            } else if (!$label.find('.latwaitt-queue-indicator').length) {
+                $label.append('<span class="latwaitt-queue-indicator latwaitt-queue-queued">' + escapeHtml(latwaittText('queued', 'Queued')) + '</span>');
             }
         }
 
         /**
-         * Undo markLanguageQueued() after a failed enqueue. Only the indicator is
-         * removed — the language name and state icon are siblings and must stay.
+         * Undo markLanguageQueued() after a failed enqueue. The language name is
+         * a sibling and stays; the box goes back to how the page rendered it
+         * (finished languages start unticked).
          */
         function unmarkLanguageQueued($checkbox) {
-            $checkbox.prop('disabled', false).prop('checked', true);
+            $checkbox.prop('disabled', false).prop('checked', $checkbox.attr('data-state') !== 'translated');
 
-            var $row = $checkbox.closest('.latwaitt-lang-row');
-            $row.removeClass('latwaitt-lang-disabled');
-            $row.find('.latwaitt-queue-indicator').remove();
+            var $label = $checkbox.closest('.latwaitt-lang-checkbox-label');
+            $label.removeClass('latwaitt-lang-disabled');
+
+            var $state = $label.find('.latwaitt-lang-state');
+            if ($state.data('latwaittPrev')) {
+                $state.attr('class', $state.data('latwaittPrev'));
+            }
+            $label.find('.latwaitt-queue-indicator').remove();
         }
 
         /**
@@ -378,7 +388,7 @@
         function queueTranslations(postIds, targetLanguages, $button, forceFull) {
             // Disable button
             $button.prop('disabled', true);
-            var originalText = $button.text();
+            var originalHtml = $button.html();
             $button.text(latwaittText('queueing', 'Queueing…'));
 
             eachQueuedLanguage(postIds, targetLanguages, markLanguageQueued);
@@ -406,12 +416,12 @@
                         latwaittNotice(latwaittResponseMessage(response, 'queued', 'Added to the translation queue.'), 'success', $button);
                         latwaittRefreshQueue();
                         $button.prop('disabled', false);
-                        $button.text(originalText);
+                        $button.html(originalHtml);
                     } else {
                         latwaittNotice(latwaittResponseMessage(response, 'queueFailed', 'The translation could not be queued.'), 'error', $button);
                         // Re-enable button and checkboxes on error
                         $button.prop('disabled', false);
-                        $button.text(originalText);
+                        $button.html(originalHtml);
 
                         eachQueuedLanguage(postIds, targetLanguages, unmarkLanguageQueued);
                     }
@@ -420,7 +430,7 @@
                     latwaittNotice(latwaittRequestFailed(error, status), 'error', $button);
                     // Re-enable button and checkboxes on error
                     $button.prop('disabled', false);
-                    $button.text(originalText);
+                    $button.html(originalHtml);
 
                     eachQueuedLanguage(postIds, targetLanguages, unmarkLanguageQueued);
                 }
@@ -479,8 +489,8 @@
             var activeLanguages = data.active_languages;
             var $container = $('#latwaitt-retranslate-posts-container');
 
-            var html = '<div style="margin-bottom: 10px;">';
-            html += '<input type="text" id="latwaitt-retranslate-search-input" placeholder="' + escapeHtml(latwaittText('searchPages', 'Search pages…')) + '" value="' + escapeHtml(latwaittRetranslateSearch) + '" style="width: 100%; padding: 6px 10px; box-sizing: border-box;">';
+            var html = '<div class="latwaitt-modal-search">';
+            html += '<input type="search" id="latwaitt-retranslate-search-input" placeholder="' + escapeHtml(latwaittText('searchPages', 'Search pages…')) + '" value="' + escapeHtml(latwaittRetranslateSearch) + '">';
             html += '</div>';
 
             if (!posts || posts.length === 0) {
@@ -499,7 +509,7 @@
             html += '<th>' + escapeHtml(latwaittText('colStatus', 'Status')) + '</th>';
             html += '<th>' + escapeHtml(latwaittText('colLanguages', 'Languages')) + '</th>';
             html += '<th>' + escapeHtml(latwaittText('colModified', 'Last Modified')) + '</th>';
-            html += '<th style="width: 110px;">' + escapeHtml(latwaittText('colActions', 'Actions')) + '</th>';
+            html += '<th>' + escapeHtml(latwaittText('colActions', 'Actions')) + '</th>';
             html += '</tr></thead>';
             html += '<tbody>';
 
@@ -511,12 +521,12 @@
                 html += '<td><strong>' + escapeHtml(post.title) + '</strong></td>';
                 html += '<td>';
                 html += post.status === 'publish'
-                    ? '<span style="color: #00a32a;">● ' + escapeHtml(latwaittText('published', 'Published')) + '</span>'
-                    : '<span style="color: #dba617;">● ' + escapeHtml(latwaittText('draft', 'Draft')) + '</span>';
+                    ? '<span class="latwaitt-post-status latwaitt-post-status-publish"><span class="latwaitt-dot"></span>' + escapeHtml(latwaittText('published', 'Published')) + '</span>'
+                    : '<span class="latwaitt-post-status latwaitt-post-status-draft"><span class="latwaitt-dot"></span>' + escapeHtml(latwaittText('draft', 'Draft')) + '</span>';
                 html += '</td>';
 
                 html += '<td><div class="latwaitt-language-checkboxes">';
-                html += '<label style="display: block; margin-bottom: 5px;">';
+                html += '<label class="latwaitt-lang-checkbox-label latwaitt-lang-all">';
                 html += '<input type="checkbox" class="latwaitt-retranslate-select-all-langs" data-post-id="' + parseInt(post.id, 10) + '" checked>';
                 html += '<strong>' + escapeHtml(latwaittText('allLanguages', 'All Languages')) + '</strong>';
                 html += '</label>';
@@ -527,18 +537,19 @@
                     var langName = activeLanguages[langCode] ? activeLanguages[langCode].display_name : langCode;
                     var isQueued = queued.indexOf(langCode) !== -1;
 
-                    html += '<label style="display: block; margin-left: 15px;">';
+                    html += '<label class="latwaitt-lang-checkbox-label' + (isQueued ? ' latwaitt-lang-disabled' : '') + '">';
                     html += '<input type="checkbox" class="latwaitt-retranslate-select-lang" data-post-id="' + parseInt(post.id, 10) + '" data-lang-code="' + escapeHtml(langCode) + '"' + (isQueued ? ' disabled' : ' checked') + '> ';
                     html += escapeHtml(langName);
                     if (isQueued) {
-                        html += ' <span class="latwaitt-queue-indicator latwaitt-queue-queued">⏳ ' + escapeHtml(latwaittText('queued', 'Queued')) + '</span>';
+                        html += ' <span class="latwaitt-lang-state is-queued" aria-hidden="true"></span>';
+                        html += ' <span class="latwaitt-queue-indicator latwaitt-queue-queued">' + escapeHtml(latwaittText('queued', 'Queued')) + '</span>';
                     }
                     html += '</label>';
                 });
 
                 html += '</div></td>';
                 html += '<td>' + escapeHtml(post.modified) + '</td>';
-                html += '<td><button type="button" class="button latwaitt-retranslate-single" data-id="' + parseInt(post.id, 10) + '">' + escapeHtml(latwaittText('translate', 'Translate')) + '</button></td>';
+                html += '<td><button type="button" class="button button-primary latwaitt-retranslate-single" data-id="' + parseInt(post.id, 10) + '"><span class="latwaitt-mark" aria-hidden="true"></span>' + escapeHtml(latwaittText('translate', 'Translate')) + '</button></td>';
                 html += '</tr>';
             });
 
@@ -596,8 +607,8 @@
             var start = (page - 1) * perPageVal + 1;
             var end   = Math.min(page * perPageVal, total);
 
-            var html = '<div style="display: flex; align-items: center; gap: 6px; margin-top: 10px; flex-wrap: wrap;">';
-            html += '<span style="margin-right: 8px; color: #555;">Showing ' + start + '–' + end + ' of ' + total + '</span>';
+            var html = '<div class="latwaitt-modal-pages">';
+            html += '<span class="latwaitt-modal-pages-info">Showing ' + start + '–' + end + ' of ' + total + '</span>';
             html += '<button type="button" class="button latwaitt-retranslate-page-btn" data-page="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + '>&laquo; Prev</button>';
 
             var startPage = Math.max(1, page - 2);
@@ -675,7 +686,7 @@
         });
 
         function queueRetranslation(id, targetLanguages, $button) {
-            var originalText = $button.text();
+            var originalHtml = $button.html();
             $button.prop('disabled', true).text(latwaittText('queueing', 'Queueing…'));
 
             $.ajax({
@@ -698,12 +709,12 @@
                         $('.latwaitt-retranslate-select-lang[data-post-id="' + id + '"], .latwaitt-retranslate-select-all-langs[data-post-id="' + id + '"]').prop('disabled', true);
                     } else {
                         latwaittNotice(latwaittResponseMessage(response, 'queueFailed', 'The translation could not be queued.'), 'error', $button);
-                        $button.prop('disabled', false).text(originalText);
+                        $button.prop('disabled', false).html(originalHtml);
                     }
                 },
                 error: function(xhr, status, error) {
                     latwaittNotice(latwaittRequestFailed(error, status), 'error', $button);
-                    $button.prop('disabled', false).text(originalText);
+                    $button.prop('disabled', false).html(originalHtml);
                 }
             });
         }
@@ -881,7 +892,7 @@
                 },
                 success: function(resp){
                     if (!resp.success) {
-                        $('#latwaitt-string-batch-body').html('<p style="color:#a00;">' + escHtml(resp.data && resp.data.message ? resp.data.message : latwaittText('error', 'Error')) + '</p>');
+                        $('#latwaitt-string-batch-body').html('<p class="latwaitt-text-error">' + escHtml(resp.data && resp.data.message ? resp.data.message : latwaittText('error', 'Error')) + '</p>');
                         return;
                     }
                     var d = resp.data;
@@ -901,14 +912,14 @@
                             '<td>' + escHtml(it.context) + '</td>' +
                             '<td>' + escHtml(it.name) + '</td>' +
                             '<td><div style="white-space:pre-wrap;">' + escHtml(it.source_value) + '</div></td>' +
-                            '<td><div style="white-space:pre-wrap;">' + (it.translated_value == null ? '<em style="color:#888;">—</em>' : escHtml(it.translated_value)) + '</div></td>' +
+                            '<td><div style="white-space:pre-wrap;">' + (it.translated_value == null ? '<em class="latwaitt-muted">—</em>' : escHtml(it.translated_value)) + '</div></td>' +
                             '</tr>';
                     });
                     html += '</tbody></table>';
                     $('#latwaitt-string-batch-body').html(html);
                 },
                 error: function(_x, _s, err){
-                    $('#latwaitt-string-batch-body').html('<p style="color:#a00;">' + escHtml(latwaittText('requestFailed', 'The request failed: %s').replace('%s', err)) + '</p>');
+                    $('#latwaitt-string-batch-body').html('<p class="latwaitt-text-error">' + escHtml(latwaittText('requestFailed', 'The request failed: %s').replace('%s', err)) + '</p>');
                 }
             });
         });
@@ -973,7 +984,7 @@
             var $button = $(this);
             var originalHtml = $button.html();
             $button.prop('disabled', true);
-            $button.html('<span class="dashicons dashicons-update dashicons-update-spin" style="vertical-align: middle; margin-top: -2px;"></span> ' + escapeHtml(latwaittText('checking', 'Checking…')));
+            $button.html('<span class="dashicons dashicons-update dashicons-update-spin"></span> ' + escapeHtml(latwaittText('checking', 'Checking…')));
 
             $.ajax({
                 url: latwaittAdmin.ajax_url,
@@ -1023,6 +1034,59 @@
                 $('#latwaitt-data-modal').fadeOut(200);
             });
         }
+
+        // ========================================
+        // SETTINGS - UNSAVED CHANGES
+        // ========================================
+        // The card of a settings form whose values differ from the saved ones
+        // gets a blue border, and its Save button an "Unsaved changes" note.
+        // Comparing with a snapshot (not just "something was typed") clears
+        // both when a value is put back. Saving reloads the page, which starts
+        // a fresh snapshot.
+        (function() {
+            if (new URLSearchParams(window.location.search).get('page') !== 'latwaitt-settings') {
+                return;
+            }
+
+            var label = latwaittText('unsavedChanges', 'Unsaved changes');
+
+            $('.wrap form[method="post"]').each(function() {
+                var $form  = $(this);
+                // The form's own cards; a form inside a card (License Key) marks that card.
+                var $cards = $form.find('.form-table');
+                if (!$cards.length) {
+                    $cards = $form.closest('.form-table');
+                }
+                if (!$cards.length) {
+                    return;
+                }
+
+                var $note = $('<span class="latwaitt-unsaved" role="status" hidden></span>').text(label);
+                $form.find('p.submit').first().append($note);
+
+                var saved = null;
+
+                function check() {
+                    if (saved === null) {
+                        return;
+                    }
+                    var dirty = $form.serialize() !== saved;
+                    $cards.toggleClass('latwaitt-is-dirty', dirty);
+                    $note.prop('hidden', !dirty);
+                }
+
+                $form.on('input change', check);
+                // Buttons that set fields from script (select all, etc.) fire no change event.
+                $form.on('click', function() {
+                    setTimeout(check, 0);
+                });
+
+                // After the screen's own scripts have set their starting values.
+                setTimeout(function() {
+                    saved = $form.serialize();
+                }, 0);
+            });
+        })();
 
         // ========================================
         // TRANSLATIONS FILTER - LOCALSTORAGE

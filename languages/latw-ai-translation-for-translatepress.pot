@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: LATW AI Translation for TranslatePress – Automatic Translation with OpenAI & Gemini 1.0.1\n"
+"Project-Id-Version: LATW AI Translation for TranslatePress – Automatic Translation with OpenAI & Gemini 1.1.0\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/latw-ai-translation-for-translatepress\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-18T17:09:14+00:00\n"
+"POT-Creation-Date: 2026-11-23T08:49:56+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: latw-ai-translation-for-translatepress\n"
@@ -34,80 +34,96 @@ msgstr ""
 msgid "Szymon Zawadzki"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:61
+#: admin/class-latwaitt-admin.php:62
 msgid "LATW AI Translation for TranslatePress:"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:66
+#: admin/class-latwaitt-admin.php:67
 msgid "Open settings"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:123
-#: admin/class-latwaitt-admin.php:124
+#: admin/class-latwaitt-admin.php:153
+msgid "Docs"
+msgstr ""
+
+#: admin/class-latwaitt-admin.php:154
+msgid "(opens in a new tab)"
+msgstr ""
+
+#: admin/class-latwaitt-admin.php:158
+msgid "Support"
+msgstr ""
+
+#: admin/class-latwaitt-admin.php:185
+#: admin/class-latwaitt-admin.php:186
 msgid "AI Translation"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:133
+#: admin/class-latwaitt-admin.php:195
+#: admin/views/dashboard.php:36
 msgid "Dashboard"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:136
+#: admin/class-latwaitt-admin.php:198
 #: admin/views/translations.php:68
 msgid "Pages"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:137
+#: admin/class-latwaitt-admin.php:199
 #: admin/views/string-translations.php:70
 msgid "String Translation"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:138
+#: admin/class-latwaitt-admin.php:226
 msgid "History"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:139
-#: admin/class-latwaitt-admin.php:344
-#: admin/views/string-translations.php:111
-#: admin/views/translations.php:90
+#: admin/class-latwaitt-admin.php:227
+#: admin/class-latwaitt-admin.php:434
+#: admin/views/settings.php:28
+#: admin/views/string-translations.php:110
+#: admin/views/translations.php:89
 msgid "Settings"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:140
+#: admin/class-latwaitt-admin.php:245
+#: admin/class-latwaitt-admin.php:246
+#: admin/views/settings.php:19
 msgid "Logs"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:181
+#: admin/class-latwaitt-admin.php:270
 msgid "OK"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:182
-#: admin/class-latwaitt-admin.php:316
-#: admin/views/partials/queue-table.php:84
+#: admin/class-latwaitt-admin.php:271
+#: admin/class-latwaitt-admin.php:405
+#: admin/views/partials/queue-table.php:86
 msgid "Cancel"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:269
+#: admin/class-latwaitt-admin.php:358
 msgid "Are you sure you want to translate this post?"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:270
-#: admin/views/partials/queue-table.php:71
+#: admin/class-latwaitt-admin.php:359
+#: admin/views/partials/queue-table.php:73
 msgid "Translating..."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:271
+#: admin/class-latwaitt-admin.php:360
 msgid "Translation completed successfully"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:272
+#: admin/class-latwaitt-admin.php:361
 msgid "Translation failed"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:275
+#: admin/class-latwaitt-admin.php:364
 msgid "Are you sure you want to cancel this translation?"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:276
+#: admin/class-latwaitt-admin.php:365
 msgid ""
 "Are you sure you want to cancel this translation?\n"
 "\n"
@@ -115,447 +131,440 @@ msgid ""
 msgstr ""
 
 #. translators: Shown on the copy button for a couple of seconds after the WP-CLI command has been copied.
-#: admin/class-latwaitt-admin.php:278
+#: admin/class-latwaitt-admin.php:367
 msgid "Copied!"
 msgstr ""
 
 #. translators: %d: number of pages about to be translated again
-#: admin/class-latwaitt-admin.php:282
+#: admin/class-latwaitt-admin.php:371
 #, php-format
 msgid "Translate %d page(s) again from scratch? Every string of the page is replaced in the selected languages, including translations you corrected by hand."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:283
+#: admin/class-latwaitt-admin.php:372
 msgid "Search pages…"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:284
+#: admin/class-latwaitt-admin.php:373
 msgid "No pages found matching your search."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:285
+#: admin/class-latwaitt-admin.php:374
 msgid "No page of this type has a translation yet."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:286
-#: admin/views/translations.php:222
-#: admin/views/translations.php:272
+#: admin/class-latwaitt-admin.php:375
+#: admin/views/translations.php:279
+#: admin/views/translations.php:330
 msgid "Title"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:287
-#: admin/views/history.php:68
-#: admin/views/partials/cloud-engine.php:41
-#: admin/views/partials/queue-table.php:28
-#: admin/views/translations.php:223
-#: admin/views/translations.php:287
+#: admin/class-latwaitt-admin.php:376
+#: admin/views/history.php:69
+#: admin/views/partials/cloud-engine.php:42
+#: admin/views/partials/queue-table.php:30
+#: admin/views/translations.php:280
+#: admin/views/translations.php:345
 msgid "Status"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:288
-#: admin/views/translations.php:225
-#: admin/views/translations.php:301
+#: admin/class-latwaitt-admin.php:377
+#: admin/views/translations.php:282
+#: admin/views/translations.php:356
 msgid "Languages"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:289
-#: admin/views/translations.php:226
-#: admin/views/translations.php:311
+#: admin/class-latwaitt-admin.php:378
+#: admin/views/translations.php:283
+#: admin/views/translations.php:366
 msgid "Last Modified"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:290
-#: admin/views/partials/queue-table.php:30
-#: admin/views/translations.php:227
-#: admin/views/translations.php:314
+#: admin/class-latwaitt-admin.php:379
+#: admin/views/partials/queue-table.php:32
+#: admin/views/translations.php:284
+#: admin/views/translations.php:369
 msgid "Actions"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:291
-#: admin/views/translations.php:153
-#: admin/views/translations.php:289
+#: admin/class-latwaitt-admin.php:380
+#: admin/views/translations.php:155
+#: admin/views/translations.php:347
 msgid "Published"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:292
-#: admin/views/translations.php:154
-#: admin/views/translations.php:291
+#: admin/class-latwaitt-admin.php:381
+#: admin/views/translations.php:156
+#: admin/views/translations.php:347
 msgid "Draft"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:293
-#: admin/views/partials/language-cell.php:61
+#: admin/class-latwaitt-admin.php:382
+#: admin/views/partials/language-cell.php:64
 msgid "All Languages"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:294
-#: admin/views/partials/language-cell.php:131
-#: admin/views/partials/queue-table.php:69
+#: admin/class-latwaitt-admin.php:383
+#: admin/views/partials/language-cell.php:85
+#: admin/views/partials/queue-table.php:71
 msgid "Queued"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:295
-#: admin/views/translations.php:318
+#: admin/class-latwaitt-admin.php:384
+#: admin/views/translations.php:373
 msgid "Translate"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:296
-#: admin/views/translations.php:376
+#: admin/class-latwaitt-admin.php:385
+#: admin/views/translations.php:431
 msgid "Load Pages"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:300
+#: admin/class-latwaitt-admin.php:389
 msgid "Select at least one language to translate."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:301
+#: admin/class-latwaitt-admin.php:390
 msgid "Select at least one page to translate."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:302
+#: admin/class-latwaitt-admin.php:391
 msgid "Select a content type."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:303
+#: admin/class-latwaitt-admin.php:392
 msgid "Select at least one string."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:304
+#: admin/class-latwaitt-admin.php:393
 msgid "Select at least one target language for the chosen strings."
 msgstr ""
 
 #. translators: %d: number of pages about to be queued
-#: admin/class-latwaitt-admin.php:306
+#: admin/class-latwaitt-admin.php:395
 #, php-format
 msgid "Queue %d page(s) for translation?"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:307
+#: admin/class-latwaitt-admin.php:396
 msgid "The translation could not be queued."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:308
+#: admin/class-latwaitt-admin.php:397
 msgid "The pages could not be loaded."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:309
+#: admin/class-latwaitt-admin.php:398
 msgid "The translation could not be cancelled."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:310
+#: admin/class-latwaitt-admin.php:399
 msgid "The responses could not be checked."
 msgstr ""
 
 #. translators: %s: the error the browser reported for the request, such as "timeout" or "Internal Server Error"
-#: admin/class-latwaitt-admin.php:312
+#: admin/class-latwaitt-admin.php:401
 #, php-format
 msgid "The request failed: %s"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:313
+#: admin/class-latwaitt-admin.php:402
 msgid "Queueing…"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:314
-#: admin/views/translations.php:382
+#: admin/class-latwaitt-admin.php:403
+#: admin/views/translations.php:437
 msgid "Loading…"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:315
+#: admin/class-latwaitt-admin.php:404
 msgid "Cancelling…"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:317
+#: admin/class-latwaitt-admin.php:406
 msgid "Cancel translation"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:318
+#: admin/class-latwaitt-admin.php:407
 msgid "Keep it"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:319
+#: admin/class-latwaitt-admin.php:408
 #: includes/class-latwaitt-ajax-handler.php:655
 msgid "Translation cancelled"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:320
+#: admin/class-latwaitt-admin.php:409
 msgid "Checking…"
 msgstr ""
 
 #. translators: %d: ID of the queued string batch
-#: admin/class-latwaitt-admin.php:324
+#: admin/class-latwaitt-admin.php:413
 #, php-format
 msgid "String batch #%d"
 msgstr ""
 
 #. translators: %s: status of the queued job, such as "completed"
-#: admin/class-latwaitt-admin.php:326
+#: admin/class-latwaitt-admin.php:415
 #, php-format
 msgid "status: %s"
 msgstr ""
 
 #. translators: %d: number of strings in the batch
-#: admin/class-latwaitt-admin.php:328
+#: admin/class-latwaitt-admin.php:417
 #, php-format
 msgid "strings: %d"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:329
-#: admin/views/history.php:64
+#: admin/class-latwaitt-admin.php:418
+#: admin/views/history.php:65
 msgid "ID"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:330
+#: admin/class-latwaitt-admin.php:419
 msgid "Kind"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:331
+#: admin/class-latwaitt-admin.php:420
 msgid "Name"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:332
+#: admin/class-latwaitt-admin.php:421
 msgid "Source"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:333
-#: admin/class-latwaitt-settings.php:114
+#: admin/class-latwaitt-admin.php:422
+#: admin/class-latwaitt-settings.php:234
 msgid "Translation"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:334
-#: admin/views/history.php:261
+#: admin/class-latwaitt-admin.php:423
+#: admin/views/history.php:263
+#: admin/views/translations.php:409
 msgid "Close"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:335
-#: admin/views/history.php:72
+#: admin/class-latwaitt-admin.php:424
+#: admin/views/history.php:73
 msgid "Error"
 msgstr ""
 
+#: admin/class-latwaitt-admin.php:425
+msgid "Unsaved changes"
+msgstr ""
+
 #. translators: %s: translation engine name
-#: admin/class-latwaitt-settings.php:90
+#: admin/class-latwaitt-settings.php:210
 #, php-format
 msgid "%s API Key"
 msgstr ""
 
-#: admin/class-latwaitt-settings.php:113
-#: admin/class-latwaitt-settings.php:125
+#: admin/class-latwaitt-settings.php:233
+#: admin/class-latwaitt-settings.php:245
 msgid "General"
 msgstr ""
 
-#: admin/class-latwaitt-settings.php:115
+#: admin/class-latwaitt-settings.php:235
 msgid "Advanced"
 msgstr ""
 
-#: admin/class-latwaitt-settings.php:231
+#: admin/class-latwaitt-settings.php:351
 msgid "Unauthorized"
 msgstr ""
 
-#: admin/views/dashboard.php:14
-msgid "LATW AI Translation for TranslatePress"
+#: admin/views/dashboard.php:22
+msgid "Completed:"
+msgstr ""
+
+#: admin/views/dashboard.php:23
+msgid "Failed:"
+msgstr ""
+
+#: admin/views/dashboard.php:24
+#: admin/views/dashboard.php:121
+msgid "Pending:"
 msgstr ""
 
 #: admin/views/dashboard.php:25
+msgid "In progress:"
+msgstr ""
+
+#: admin/views/dashboard.php:55
 msgid "Your Plan"
 msgstr ""
 
-#: admin/views/dashboard.php:28
+#: admin/views/dashboard.php:56
 #: includes/class-latwaitt-freemium.php:63
 msgid "Free Version"
 msgstr ""
 
-#: admin/views/dashboard.php:31
+#: admin/views/dashboard.php:58
 msgid "Every language your site has is translatable in the free version."
 msgstr ""
 
-#: admin/views/dashboard.php:32
+#: admin/views/dashboard.php:59
 msgid "The Pro add-on adds bulk translation, a glossary, a prompt of your own and the newest models from OpenAI, Claude, Gemini and DeepL."
 msgstr ""
 
-#: admin/views/dashboard.php:35
+#: admin/views/dashboard.php:62
 #: includes/class-latwaitt-freemium.php:65
 #: includes/class-latwaitt-freemium.php:125
 msgid "Upgrade to Pro"
 msgstr ""
 
-#: admin/views/dashboard.php:42
+#: admin/views/dashboard.php:68
 msgid "Translation Statistics (Last 30 Days)"
 msgstr ""
 
-#: admin/views/dashboard.php:45
+#: admin/views/dashboard.php:70
 msgid "Total Translations:"
 msgstr ""
 
-#: admin/views/dashboard.php:49
-msgid "Completed:"
-msgstr ""
-
-#: admin/views/dashboard.php:53
-msgid "Failed:"
-msgstr ""
-
-#: admin/views/dashboard.php:57
-#: admin/views/dashboard.php:101
-msgid "Pending:"
-msgstr ""
-
-#: admin/views/dashboard.php:61
-msgid "In progress:"
-msgstr ""
-
-#: admin/views/dashboard.php:69
+#: admin/views/dashboard.php:92
 msgid "Cost Statistics"
 msgstr ""
 
-#: admin/views/dashboard.php:71
-msgid "Translations by LATW Cloud are billed in LATW Cloud and are not counted here. Their costs and the budget limits are in LATW Cloud."
-msgstr ""
-
-#: admin/views/dashboard.php:76
+#: admin/views/dashboard.php:95
 msgid "This Month:"
 msgstr ""
 
-#: admin/views/dashboard.php:80
+#: admin/views/dashboard.php:98
 msgid "Last 30 Days:"
 msgstr ""
 
-#: admin/views/dashboard.php:84
+#: admin/views/dashboard.php:102
 msgid "Total Tokens Used:"
 msgstr ""
 
-#: admin/views/dashboard.php:89
+#: admin/views/dashboard.php:107
 msgid "Characters Machine-Translated:"
 msgstr ""
 
-#: admin/views/dashboard.php:98
-msgid "Queue Status"
-msgstr ""
-
-#: admin/views/dashboard.php:105
-msgid "In Progress:"
-msgstr ""
-
-#: admin/views/dashboard.php:114
-#: admin/views/dashboard.php:136
-msgid "WP-Cron Health"
-msgstr ""
-
-#: admin/views/dashboard.php:117
-msgid "Not needed with LATW Cloud"
+#: admin/views/dashboard.php:113
+msgid "Translations by LATW Cloud are billed in LATW Cloud and are not counted here. Their costs and the budget limits are in LATW Cloud."
 msgstr ""
 
 #: admin/views/dashboard.php:119
+msgid "Queue Status"
+msgstr ""
+
+#: admin/views/dashboard.php:124
+msgid "In Progress:"
+msgstr ""
+
+#: admin/views/dashboard.php:133
+#: admin/views/dashboard.php:155
+msgid "WP-Cron Health"
+msgstr ""
+
+#: admin/views/dashboard.php:136
+msgid "Not needed with LATW Cloud"
+msgstr ""
+
+#: admin/views/dashboard.php:138
 msgid "LATW Cloud translates on its own servers and writes the results back through the WordPress REST API, so this site does not run a background cron for translations."
 msgstr ""
 
-#: admin/views/dashboard.php:141
+#: admin/views/dashboard.php:160
 msgid "Cron is working correctly"
 msgstr ""
 
-#: admin/views/dashboard.php:143
+#: admin/views/dashboard.php:162
 msgid "Cron may be restricted on this host"
 msgstr ""
 
-#: admin/views/dashboard.php:145
+#: admin/views/dashboard.php:164
 msgid "Cron is not scheduled or not running"
 msgstr ""
 
-#: admin/views/dashboard.php:151
-msgid "DISABLE_WP_CRON:"
-msgstr ""
-
-#: admin/views/dashboard.php:154
+#: admin/views/dashboard.php:173
 msgid "Yes — WP-Cron disabled in wp-config.php"
 msgstr ""
 
-#: admin/views/dashboard.php:156
-#: admin/views/dashboard.php:165
+#: admin/views/dashboard.php:175
+#: admin/views/dashboard.php:184
 msgid "No"
 msgstr ""
 
-#: admin/views/dashboard.php:161
-msgid "ALTERNATE_WP_CRON:"
-msgstr ""
-
-#: admin/views/dashboard.php:164
+#: admin/views/dashboard.php:183
 msgid "Yes"
 msgstr ""
 
-#: admin/views/dashboard.php:169
+#: admin/views/dashboard.php:188
 msgid "Next scheduled run:"
 msgstr ""
 
-#: admin/views/dashboard.php:174
+#: admin/views/dashboard.php:194
 msgid "overdue!"
 msgstr ""
 
-#: admin/views/dashboard.php:176
+#: admin/views/dashboard.php:196
 msgid "from now"
 msgstr ""
 
-#: admin/views/dashboard.php:179
+#: admin/views/dashboard.php:199
 msgid "Not scheduled!"
 msgstr ""
 
-#: admin/views/dashboard.php:184
+#: admin/views/dashboard.php:204
 msgid "Last ran:"
 msgstr ""
 
-#: admin/views/dashboard.php:188
+#: admin/views/dashboard.php:208
 msgid "ago"
 msgstr ""
 
-#: admin/views/dashboard.php:190
+#: admin/views/dashboard.php:211
 msgid "too long ago"
 msgstr ""
 
-#: admin/views/dashboard.php:193
+#: admin/views/dashboard.php:214
 msgid "Never recorded (cron has not fired yet)"
 msgstr ""
 
-#: admin/views/dashboard.php:204
+#: admin/views/dashboard.php:223
 msgid "Run the queue from a server cron job"
 msgstr ""
 
-#: admin/views/dashboard.php:206
+#: admin/views/dashboard.php:225
 msgid "You can manually process the translation queue by running the WP-CLI command below."
 msgstr ""
 
-#: admin/views/dashboard.php:209
+#: admin/views/dashboard.php:228
 msgid "WP-CLI:"
 msgstr ""
 
-#: admin/views/dashboard.php:212
+#: admin/views/dashboard.php:231
 msgid "Copy"
 msgstr ""
 
-#: admin/views/dashboard.php:220
-#: admin/views/dashboard.php:223
+#: admin/views/dashboard.php:239
+#: admin/views/dashboard.php:243
 msgid "What this means:"
 msgstr ""
 
-#: admin/views/dashboard.php:221
+#: admin/views/dashboard.php:240
 msgid "DISABLE_WP_CRON is set to true in your wp-config.php. This is common on hosts like GoDaddy that restrict WP-Cron. Automatic response checking will not work unless you have a real server cron job running wp-cron.php (e.g. every minute)."
 msgstr ""
 
-#: admin/views/dashboard.php:224
+#: admin/views/dashboard.php:244
 msgid "WP-Cron is scheduled but appears to be overdue. This can happen on low-traffic sites (WP-Cron only fires when someone visits the site) or when the host limits cron execution frequency."
 msgstr ""
 
-#: admin/views/dashboard.php:225
+#: admin/views/dashboard.php:246
 msgid "Solution: configure a real server cron job to trigger wp-cron.php every minute, or increase site traffic."
 msgstr ""
 
-#: admin/views/dashboard.php:227
+#: admin/views/dashboard.php:248
 msgid "WP-Cron appears to be disabled. Automatic background translation checking may not work."
 msgstr ""
 
-#: admin/views/dashboard.php:230
+#: admin/views/dashboard.php:251
 msgid "Workaround:"
 msgstr ""
 
 #. translators: %s: link to Settings > Advanced
-#: admin/views/dashboard.php:235
+#: admin/views/dashboard.php:256
 #, php-format
 msgid "Enable <a href=\"%s\"><strong>Manual Check Responses</strong></a> in Settings &rarr; Advanced. This adds a button on the Pages screen so you can manually trigger response checking whenever you need it — no cron required."
 msgstr ""
@@ -570,8 +579,8 @@ msgstr ""
 
 #. translators: %d: number of items
 #: admin/views/history.php:30
-#: admin/views/history.php:221
-#: admin/views/partials/queue-table.php:103
+#: admin/views/history.php:223
+#: admin/views/partials/queue-table.php:105
 #, php-format
 msgid "%d item"
 msgid_plural "%d items"
@@ -579,54 +588,54 @@ msgstr[0] ""
 msgstr[1] ""
 
 #: admin/views/history.php:44
-#: admin/views/history.php:235
+#: admin/views/history.php:237
 #: admin/views/partials/pagination.php:86
-#: admin/views/partials/queue-table.php:116
+#: admin/views/partials/queue-table.php:118
 msgid "of"
 msgstr ""
 
-#: admin/views/history.php:65
-#: admin/views/history.php:118
+#: admin/views/history.php:66
+#: admin/views/history.php:119
 msgid "Page"
 msgstr ""
 
-#: admin/views/history.php:66
-#: admin/views/partials/queue-table.php:26
+#: admin/views/history.php:67
+#: admin/views/partials/queue-table.php:28
 msgid "Type"
 msgstr ""
 
-#: admin/views/history.php:67
+#: admin/views/history.php:68
 msgid "Langs"
 msgstr ""
 
-#: admin/views/history.php:69
-#: admin/views/partials/cloud-engine.php:62
-#: admin/views/settings.php:243
+#: admin/views/history.php:70
+#: admin/views/partials/cloud-engine.php:63
+#: admin/views/settings.php:250
 msgid "Model"
 msgstr ""
 
-#: admin/views/history.php:70
+#: admin/views/history.php:71
 msgid "Tokens / Characters"
 msgstr ""
 
-#: admin/views/history.php:71
+#: admin/views/history.php:72
 msgid "Cost"
 msgstr ""
 
-#: admin/views/history.php:73
+#: admin/views/history.php:74
 msgid "Date"
 msgstr ""
 
-#: admin/views/history.php:74
+#: admin/views/history.php:75
 msgid "Request"
 msgstr ""
 
-#: admin/views/history.php:75
+#: admin/views/history.php:76
 msgid "Response"
 msgstr ""
 
 #. translators: %d: number of strings
-#: admin/views/history.php:98
+#: admin/views/history.php:99
 #: includes/class-latwaitt-queue.php:648
 #, php-format
 msgid "%d string"
@@ -634,55 +643,50 @@ msgid_plural "%d strings"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/views/history.php:119
+#: admin/views/history.php:120
 #: admin/views/string-translations.php:35
 msgid "Page strings"
 msgstr ""
 
-#: admin/views/history.php:120
+#: admin/views/history.php:121
 #: includes/class-latwaitt-ajax-handler.php:496
 msgid "Gettext"
 msgstr ""
 
 #. translators: %s: number of characters sent to a machine-translation engine
-#: admin/views/history.php:153
+#: admin/views/history.php:154
 #, php-format
 msgid "%s character"
 msgid_plural "%s characters"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/views/history.php:168
+#: admin/views/history.php:169
 msgid "Billed in LATW Cloud — see the job there"
 msgstr ""
 
-#: admin/views/history.php:168
+#: admin/views/history.php:169
 #: admin/views/partials/cloud-engine.php:22
 #: includes/cloud/class-latwaitt-cloud-engine.php:29
 msgid "LATW Cloud"
 msgstr ""
 
-#: admin/views/history.php:193
-#: admin/views/history.php:205
-#: admin/views/translations.php:283
+#: admin/views/history.php:194
+#: admin/views/history.php:206
+#: admin/views/translations.php:341
 msgid "View"
 msgstr ""
 
-#: admin/views/logs.php:5
-msgid "System Logs"
-msgstr ""
-
-#: admin/views/logs.php:6
+#: admin/views/logs.php:8
 msgid "Recent translation logs and debug information"
 msgstr ""
 
-#: admin/views/logs.php:11
-#: admin/views/logs.php:47
+#: admin/views/logs.php:12
 msgid "Log File:"
 msgstr ""
 
 #. translators: %d: Number of log entries
-#: admin/views/logs.php:38
+#: admin/views/logs.php:39
 #, php-format
 msgid "Showing last %d log entries"
 msgstr ""
@@ -699,74 +703,78 @@ msgstr ""
 msgid "the site security keys changed, so the connection secret can no longer be read. Connect the site again."
 msgstr ""
 
-#: admin/views/partials/cloud-engine.php:31
+#: admin/views/partials/cloud-engine.php:30
+#: admin/views/partials/cloud-engine.php:73
+msgid "Translations run on LATW servers. The model, LATW Credits or your own API key, the prompt, the glossary, the website description and the budget limits are set per site in LATW Cloud."
+msgstr ""
+
+#: admin/views/partials/cloud-engine.php:32
 msgid "Connect with LATW"
 msgstr ""
 
-#: admin/views/partials/cloud-engine.php:34
-#: admin/views/partials/cloud-engine.php:79
+#: admin/views/partials/cloud-engine.php:35
+#: admin/views/partials/cloud-engine.php:80
 msgid "Disconnect"
 msgstr ""
 
-#: admin/views/partials/cloud-engine.php:43
+#: admin/views/partials/cloud-engine.php:44
 msgid "Connected"
 msgstr ""
 
 #. translators: %s: date the site was connected
-#: admin/views/partials/cloud-engine.php:49
+#: admin/views/partials/cloud-engine.php:50
 #, php-format
 msgid "since %s"
 msgstr ""
 
-#: admin/views/partials/cloud-engine.php:58
+#: admin/views/partials/cloud-engine.php:59
 msgid "Plan and balance"
 msgstr ""
 
-#: admin/views/partials/cloud-engine.php:66
+#: admin/views/partials/cloud-engine.php:67
 msgid "Recent jobs"
 msgstr ""
 
-#: admin/views/partials/cloud-engine.php:72
-msgid "Translations run on LATW servers. The model, LATW Credits or your own API key, the prompt, the glossary, the website description and the budget limits are set per site in LATW Cloud."
-msgstr ""
-
-#: admin/views/partials/cloud-engine.php:76
+#: admin/views/partials/cloud-engine.php:77
 msgid "Site settings in LATW Cloud"
 msgstr ""
 
-#: admin/views/partials/cloud-engine.php:78
+#: admin/views/partials/cloud-engine.php:79
 msgid "Test connection"
 msgstr ""
 
-#: admin/views/partials/language-cell.php:76
+#: admin/views/partials/language-cell.php:81
+#: admin/views/partials/queue-table.php:75
+msgid "In LATW Cloud"
+msgstr ""
+
+#: admin/views/partials/language-cell.php:83
+#: includes/class-latwaitt-trp-editor.php:126
+msgid "Translating…"
+msgstr ""
+
+#: admin/views/partials/language-cell.php:89
+#: admin/views/translations.php:239
 msgid "Fully translated — nothing left to send"
 msgstr ""
 
-#: admin/views/partials/language-cell.php:81
+#: admin/views/partials/language-cell.php:92
+#: admin/views/translations.php:238
 msgid "Partly translated — new text has appeared since"
 msgstr ""
 
-#: admin/views/partials/language-cell.php:86
+#: admin/views/partials/language-cell.php:98
+#: admin/views/translations.php:237
 msgid "Not translated yet"
 msgstr ""
 
 #. translators: %d: number of strings on the page that are not translated yet
-#: admin/views/partials/language-cell.php:107
+#: admin/views/partials/language-cell.php:122
 #, php-format
 msgid "%d string left"
 msgid_plural "%d strings left"
 msgstr[0] ""
 msgstr[1] ""
-
-#: admin/views/partials/language-cell.php:127
-#: admin/views/partials/queue-table.php:73
-msgid "In LATW Cloud"
-msgstr ""
-
-#: admin/views/partials/language-cell.php:129
-#: includes/class-latwaitt-trp-editor.php:126
-msgid "Translating…"
-msgstr ""
 
 #: admin/views/partials/pagination.php:40
 msgid "Items per page"
@@ -802,321 +810,318 @@ msgstr ""
 msgid "Last page"
 msgstr ""
 
-#: admin/views/partials/queue-table.php:20
+#: admin/views/partials/queue-table.php:21
 msgid "Active Translation Queue"
 msgstr ""
 
-#: admin/views/partials/queue-table.php:25
+#: admin/views/partials/queue-table.php:27
 msgid "Item"
 msgstr ""
 
-#: admin/views/partials/queue-table.php:27
+#: admin/views/partials/queue-table.php:29
 msgid "Target Language"
 msgstr ""
 
-#: admin/views/partials/queue-table.php:29
+#: admin/views/partials/queue-table.php:31
 msgid "Scheduled"
 msgstr ""
 
-#: admin/views/partials/queue-table.php:38
+#: admin/views/partials/queue-table.php:40
 msgid "Gettext batch"
 msgstr ""
 
-#: admin/views/partials/queue-table.php:40
+#: admin/views/partials/queue-table.php:42
 msgid "String batch"
 msgstr ""
 
-#: admin/views/partials/queue-table.php:65
+#: admin/views/partials/queue-table.php:67
 msgid "Waiting..."
 msgstr ""
 
-#: admin/views/partials/queue-table.php:67
+#: admin/views/partials/queue-table.php:69
 msgid "Preparing..."
 msgstr ""
 
-#: admin/views/settings.php:23
-msgid "LATW AI Translation for TranslatePress — Settings"
-msgstr ""
-
-#: admin/views/settings.php:30
+#: admin/views/settings.php:37
 msgid "Settings saved successfully."
 msgstr ""
 
-#: admin/views/settings.php:132
+#: admin/views/settings.php:139
 msgid "Engine"
 msgstr ""
 
-#: admin/views/settings.php:147
+#: admin/views/settings.php:154
 msgid "This site is connected to LATW Cloud, so every translation goes through it. Disconnect it below to choose another engine."
 msgstr ""
 
-#: admin/views/settings.php:149
+#: admin/views/settings.php:156
 msgid "Each engine keeps its own API key and model, so switching between them — and back — costs you nothing in reconfiguration."
 msgstr ""
 
 #. translators: %s: translation engine name
-#: admin/views/settings.php:159
+#: admin/views/settings.php:166
 #, php-format
 msgid "%s is a machine-translation engine, not a language model."
 msgstr ""
 
-#: admin/views/settings.php:163
+#: admin/views/settings.php:170
 msgid "It translates text rather than following instructions, so the translation prompt, the website description and the reasoning effort are all ignored."
 msgstr ""
 
-#: admin/views/settings.php:202
+#: admin/views/settings.php:209
 msgid "API documentation"
 msgstr ""
 
-#: admin/views/settings.php:203
+#: admin/views/settings.php:210
 msgid "Get an API key"
 msgstr ""
 
-#: admin/views/settings.php:207
+#: admin/views/settings.php:214
 msgid "Usage limits"
 msgstr ""
 
-#: admin/views/settings.php:208
+#: admin/views/settings.php:215
 msgid "Documentation"
 msgstr ""
 
-#: admin/views/settings.php:261
+#: admin/views/settings.php:268
 msgid "Select the model to use for translations"
 msgstr ""
 
-#: admin/views/settings.php:265
+#: admin/views/settings.php:272
 msgid "The Pro version uses all the latest models, which will improve the quality and accuracy of your translations."
 msgstr ""
 
-#: admin/views/settings.php:267
-msgid "OpenAI — GPT-6 Astra, GPT-6.1 Sol and GPT-6.1 Terra."
+#: admin/views/settings.php:274
+msgid "OpenAI — GPT-6.2 Astra, GPT-6.2 Sol and GPT-6.1 Terra."
 msgstr ""
 
-#: admin/views/settings.php:268
-msgid "Claude — Fable 5.1, Opus 5.5, Sonnet 5.5 and Haiku 5.5."
+#: admin/views/settings.php:275
+msgid "Claude — Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5."
 msgstr ""
 
-#: admin/views/settings.php:269
+#: admin/views/settings.php:276
 msgid "Gemini — 3.8 Flash."
 msgstr ""
 
-#: admin/views/settings.php:270
+#: admin/views/settings.php:277
 msgid "DeepL — dedicated translation engine with formality control."
 msgstr ""
 
-#: admin/views/settings.php:271
+#: admin/views/settings.php:278
 msgid "Any OpenAI-compatible endpoint — your own model on your own server, or OpenRouter and Groq."
 msgstr ""
 
-#: admin/views/settings.php:283
+#: admin/views/settings.php:290
 msgid "Reasoning Effort"
 msgstr ""
 
-#: admin/views/settings.php:288
+#: admin/views/settings.php:295
 msgid "Low"
 msgstr ""
 
-#: admin/views/settings.php:289
+#: admin/views/settings.php:296
 msgid "Medium"
 msgstr ""
 
-#: admin/views/settings.php:290
+#: admin/views/settings.php:297
 msgid "High"
 msgstr ""
 
-#: admin/views/settings.php:292
+#: admin/views/settings.php:299
 msgid "Controls how much reasoning the model applies. Higher effort improves quality but increases cost and time."
 msgstr ""
 
-#: admin/views/settings.php:298
+#: admin/views/settings.php:305
 msgid "Processing"
 msgstr ""
 
-#: admin/views/settings.php:309
+#: admin/views/settings.php:316
 msgid "How each translation is sent to the engine and when the result comes back."
 msgstr ""
 
-#: admin/views/settings.php:313
+#: admin/views/settings.php:320
 msgid "Synchronous"
 msgstr ""
 
-#: admin/views/settings.php:314
+#: admin/views/settings.php:321
 msgid "the cron calls the engine and waits for the answer in the same run, so the translation appears within a minute or two. Full price. Best for short content (terms, titles, strings) and for seeing results immediately while you set things up."
 msgstr ""
 
-#: admin/views/settings.php:317
+#: admin/views/settings.php:324
 msgid "Batch"
 msgstr ""
 
-#: admin/views/settings.php:318
+#: admin/views/settings.php:325
 msgid "the request is handed to the engine's Batch API for about 50% of the normal price and polled every minute until it is ready."
 msgstr ""
 
-#: admin/views/settings.php:319
+#: admin/views/settings.php:326
 msgid "Most batches come back in 10–60 minutes (typically around 20–30)."
 msgstr ""
 
-#: admin/views/settings.php:320
+#: admin/views/settings.php:327
 msgid "The only guarantee engines give is a 24-hour window, so a single job can take much longer at peak times. Best for bulk translating many or long posts, where cost matters more than speed."
 msgstr ""
 
-#: admin/views/settings.php:323
+#: admin/views/settings.php:330
 msgid "Background"
 msgstr ""
 
-#: admin/views/settings.php:324
+#: admin/views/settings.php:331
 msgid "OpenAI only, and the default where available. The request is started without blocking and polled every minute, usually finishing in a few minutes. Full price, but it never depends on your server surviving a long request — the safest choice for long posts on OpenAI."
 msgstr ""
 
-#: admin/views/settings.php:330
+#: admin/views/settings.php:337
 msgid "Long content in Synchronous mode can fail."
 msgstr ""
 
-#: admin/views/settings.php:331
+#: admin/views/settings.php:338
 msgid "One long post is a single HTTP request that can take minutes, so it may be cut short by a PHP, web-server or proxy timeout, and the whole translation is then retried from scratch. For long posts and bulk jobs pick Batch (or Background on OpenAI)."
 msgstr ""
 
-#: admin/views/settings.php:336
+#: admin/views/settings.php:343
 msgid "Not every mode is available everywhere: Background works only with OpenAI, and the machine-translation engines are synchronous only. Those split content into many small requests, so Synchronous is safe for long posts there too."
 msgstr ""
 
-#: admin/views/settings.php:343
+#: admin/views/settings.php:350
 msgid "Website Description"
 msgstr ""
 
-#: admin/views/settings.php:347
+#: admin/views/settings.php:354
 msgid "Describe what your website is about. This helps improve translation quality and context."
 msgstr ""
 
-#: admin/views/settings.php:363
-#: admin/views/string-translations.php:193
-#: admin/views/string-translations.php:257
+#: admin/views/settings.php:370
+#: admin/views/string-translations.php:223
+#: admin/views/string-translations.php:250
+#: admin/views/string-translations.php:287
 msgid "Target Languages"
 msgstr ""
 
-#: admin/views/settings.php:371
+#: admin/views/settings.php:378
 msgid "This site is connected to LATW Cloud: its target languages are set in LATW Cloud."
 msgstr ""
 
-#: admin/views/settings.php:382
+#: admin/views/settings.php:391
 msgid "The TranslatePress languages the Pages and String Translation screens translate into."
 msgstr ""
 
-#: admin/views/settings.php:388
-#: admin/views/settings.php:401
-#: admin/views/settings.php:403
+#: admin/views/settings.php:397
+#: admin/views/settings.php:410
+#: admin/views/settings.php:412
 msgid "Translation Prompt"
 msgstr ""
 
-#: admin/views/settings.php:390
+#: admin/views/settings.php:399
 msgid "This site is connected to LATW Cloud: the prompt, the glossary and the website description are set per site in LATW Cloud."
 msgstr ""
 
-#: admin/views/settings.php:425
+#: admin/views/settings.php:434
 msgid "This is the prompt sent to the AI model. Variables filled in at translation time:"
 msgstr ""
 
-#: admin/views/settings.php:426
+#: admin/views/settings.php:435
 msgid "Source language name (e.g., \"English\")"
 msgstr ""
 
-#: admin/views/settings.php:427
+#: admin/views/settings.php:436
 msgid "Target language name (e.g., \"German\")"
 msgstr ""
 
-#: admin/views/settings.php:428
+#: admin/views/settings.php:437
 msgid "Website description from General settings (if set)"
 msgstr ""
 
-#: admin/views/settings.php:429
+#: admin/views/settings.php:438
 msgid "Glossary entries for the target language (requires the Pro add-on; resolves to nothing without it)"
 msgstr ""
 
-#: admin/views/settings.php:449
+#: admin/views/settings.php:458
 msgid "In the Pro version this prompt is yours to change, and you can teach the model the words your brand must never get wrong."
 msgstr ""
 
-#: admin/views/settings.php:451
+#: admin/views/settings.php:460
 msgid "Editable translation prompt — set the tone, register and vocabulary of every translation."
 msgstr ""
 
-#: admin/views/settings.php:452
+#: admin/views/settings.php:461
 msgid "Glossary — lock brand names, product names and industry terms to a fixed translation in every language, and keep the ones that should never be translated untouched."
 msgstr ""
 
-#: admin/views/settings.php:470
+#: admin/views/settings.php:479
 msgid "TranslatePress"
 msgstr ""
 
-#: admin/views/settings.php:471
+#: admin/views/settings.php:480
 msgid "How this plugin works inside TranslatePress itself: as its automatic translation engine, and in its Translation Editor."
 msgstr ""
 
-#: admin/views/settings.php:474
+#: admin/views/settings.php:483
 msgid "While this site is connected to LATW Cloud, both are paused: LATW Cloud translates in jobs, not while a page loads or a string is edited. New text stays untranslated until you translate the page from the Pages screen or from LATW Cloud. The settings below apply again after disconnecting."
 msgstr ""
 
-#: admin/views/settings.php:484
+#: admin/views/settings.php:493
 msgid "Automatic translation model"
 msgstr ""
 
-#: admin/views/settings.php:488
+#: admin/views/settings.php:497
 msgid "Same engine and model as on the General tab"
 msgstr ""
 
-#: admin/views/settings.php:494
+#: admin/views/settings.php:503
 msgid "Used when this plugin is the engine selected in TranslatePress → Settings → Automatic Translation: TranslatePress then translates new strings while visitors browse the site. A small, fast model keeps pages quick. Also used by the Translate with AI button in the TranslatePress editor."
 msgstr ""
 
-#: admin/views/settings.php:499
+#: admin/views/settings.php:508
 msgid "This plugin is currently TranslatePress's automatic translation engine."
 msgstr ""
 
-#: admin/views/settings.php:501
+#: admin/views/settings.php:510
 msgid "This plugin is not selected as TranslatePress's automatic translation engine; the batch queue on the Pages and String Translation screens works either way."
 msgstr ""
 
-#: admin/views/settings.php:506
+#: admin/views/settings.php:515
 msgid "Translated URL slugs need the TranslatePress SEO Pack add-on; with it, TranslatePress sends slugs to the engine selected there."
 msgstr ""
 
-#: admin/views/settings.php:512
+#: admin/views/settings.php:521
 msgid "Translation Editor"
 msgstr ""
 
-#: admin/views/settings.php:518
+#: admin/views/settings.php:527
 msgid "Add a \"Translate with AI\" button to the TranslatePress Translation Editor, and a bulk action to its String Translation screen"
 msgstr ""
 
-#: admin/views/settings.php:520
+#: admin/views/settings.php:529
 msgid "The button fills the field; nothing is saved until you press Save in TranslatePress. Shown to administrators only."
 msgstr ""
 
-#: admin/views/settings.php:535
+#: admin/views/settings.php:544
 msgid "Debug Mode"
 msgstr ""
 
-#: admin/views/settings.php:540
+#: admin/views/settings.php:549
 msgid "Enable debug logging"
 msgstr ""
 
-#: admin/views/settings.php:542
+#: admin/views/settings.php:551
 msgid "When enabled, detailed debug logs will be written to help diagnose translation issues. Disable in production for better performance."
 msgstr ""
 
-#: admin/views/settings.php:547
+#: admin/views/settings.php:556
 msgid "Manual Check Responses"
 msgstr ""
 
-#: admin/views/settings.php:553
+#: admin/views/settings.php:562
 msgid "Enable manual check responses button"
 msgstr ""
 
-#: admin/views/settings.php:556
+#: admin/views/settings.php:565
 msgid "Not used while this site is connected to LATW Cloud — nothing waits for WP-Cron then."
 msgstr ""
 
-#: admin/views/settings.php:558
+#: admin/views/settings.php:567
 msgid "If WP-Cron is not working on your server, enable this option to show a \"Check Responses\" button on the Pages and String Translation screens. Each click does what the cron would: it sends the translations waiting in the queue to the active engine and collects the ones it is still working on in Batch or Background mode."
 msgstr ""
 
@@ -1129,179 +1134,192 @@ msgstr ""
 msgid "Check Responses"
 msgstr ""
 
-#: admin/views/string-translations.php:85
+#: admin/views/string-translations.php:84
 msgid "String translation needs TranslatePress. Install and activate TranslatePress, then open your site in a translated language so it can collect the strings."
 msgstr ""
 
-#: admin/views/string-translations.php:110
-#: admin/views/translations.php:89
+#: admin/views/string-translations.php:109
+#: admin/views/translations.php:88
 msgid "No target languages configured. Please configure target languages in"
 msgstr ""
 
-#: admin/views/string-translations.php:126
-msgid "Translate Selected"
-msgstr ""
-
-#: admin/views/string-translations.php:130
-#: admin/views/string-translations.php:132
-#: admin/views/translations.php:146
-#: admin/views/translations.php:148
-msgid "Search"
-msgstr ""
-
-#: admin/views/string-translations.php:131
-msgid "Search strings…"
-msgstr ""
-
-#: admin/views/string-translations.php:135
+#: admin/views/string-translations.php:136
 msgid "Domain:"
 msgstr ""
 
-#: admin/views/string-translations.php:137
+#: admin/views/string-translations.php:138
 msgid "All Domains"
 msgstr ""
 
-#: admin/views/string-translations.php:147
+#: admin/views/string-translations.php:149
 msgid "Language:"
 msgstr ""
 
-#: admin/views/string-translations.php:149
+#: admin/views/string-translations.php:151
 msgid "Any target language"
 msgstr ""
 
-#: admin/views/string-translations.php:158
-#: admin/views/translations.php:150
+#: admin/views/string-translations.php:161
+#: admin/views/translations.php:152
 msgid "Status:"
 msgstr ""
 
-#: admin/views/string-translations.php:160
+#: admin/views/string-translations.php:163
 msgid "Missing any target"
 msgstr ""
 
-#: admin/views/string-translations.php:161
+#: admin/views/string-translations.php:164
 msgid "Translated to all targets"
 msgstr ""
 
-#: admin/views/string-translations.php:162
+#: admin/views/string-translations.php:165
 msgid "Translated automatically"
 msgstr ""
 
-#: admin/views/string-translations.php:163
+#: admin/views/string-translations.php:166
 msgid "Translated by hand"
 msgstr ""
 
-#: admin/views/string-translations.php:164
+#: admin/views/string-translations.php:167
 msgid "All"
 msgstr ""
 
-#: admin/views/string-translations.php:169
-#: admin/views/translations.php:195
+#: admin/views/string-translations.php:171
+#: admin/views/translations.php:199
+msgid "Filter"
+msgstr ""
+
+#: admin/views/string-translations.php:175
+#: admin/views/translations.php:203
 msgid "Clear Filters"
 msgstr ""
 
-#: admin/views/string-translations.php:180
+#: admin/views/string-translations.php:185
+msgid "Translate Selected"
+msgstr ""
+
+#: admin/views/string-translations.php:197
+#: admin/views/string-translations.php:199
+#: admin/views/translations.php:250
+#: admin/views/translations.php:252
+msgid "Search"
+msgstr ""
+
+#: admin/views/string-translations.php:198
+msgid "Search strings…"
+msgstr ""
+
+#: admin/views/string-translations.php:201
+#: admin/views/translations.php:254
+msgid "Clear"
+msgstr ""
+
+#: admin/views/string-translations.php:210
 msgid "No strings match your filters."
 msgstr ""
 
-#: admin/views/string-translations.php:190
-#: admin/views/string-translations.php:254
+#: admin/views/string-translations.php:220
+#: admin/views/string-translations.php:235
+#: admin/views/string-translations.php:284
 msgid "String"
 msgstr ""
 
-#: admin/views/string-translations.php:191
-#: admin/views/string-translations.php:255
+#: admin/views/string-translations.php:221
+#: admin/views/string-translations.php:241
+#: admin/views/string-translations.php:285
 msgid "Domain"
 msgstr ""
 
-#: admin/views/string-translations.php:192
-#: admin/views/string-translations.php:256
-#: admin/views/translations.php:224
-#: admin/views/translations.php:294
+#: admin/views/string-translations.php:222
+#: admin/views/string-translations.php:242
+#: admin/views/string-translations.php:286
+#: admin/views/translations.php:281
+#: admin/views/translations.php:349
 msgid "Source Language"
 msgstr ""
 
 #: admin/views/translations.php:72
-#: admin/views/translations.php:353
+#: admin/views/translations.php:408
 msgid "Translate Again"
 msgstr ""
 
-#: admin/views/translations.php:108
+#: admin/views/translations.php:107
 msgid "No translatable content found."
 msgstr ""
 
-#: admin/views/translations.php:147
-msgid "Search by title…"
-msgstr ""
-
-#: admin/views/translations.php:152
+#: admin/views/translations.php:154
 msgid "All Statuses"
 msgstr ""
 
-#: admin/views/translations.php:158
+#: admin/views/translations.php:161
 msgid "Author:"
 msgstr ""
 
-#: admin/views/translations.php:160
+#: admin/views/translations.php:163
 msgid "All Authors"
 msgstr ""
 
-#: admin/views/translations.php:170
+#: admin/views/translations.php:174
 msgid "Category:"
 msgstr ""
 
-#: admin/views/translations.php:172
+#: admin/views/translations.php:176
 msgid "All Categories"
 msgstr ""
 
-#: admin/views/translations.php:182
+#: admin/views/translations.php:187
 msgid "Tag:"
 msgstr ""
 
-#: admin/views/translations.php:184
+#: admin/views/translations.php:189
 msgid "All Tags"
 msgstr ""
 
-#: admin/views/translations.php:235
+#: admin/views/translations.php:251
+msgid "Search by title…"
+msgstr ""
+
+#: admin/views/translations.php:292
 msgid "No posts found matching the applied filters."
 msgstr ""
 
-#: admin/views/translations.php:237
+#: admin/views/translations.php:294
 msgid "There is no published content of this type yet."
 msgstr ""
 
-#: admin/views/translations.php:280
+#: admin/views/translations.php:338
 msgid "Edit"
 msgstr ""
 
-#: admin/views/translations.php:339
+#: admin/views/translations.php:394
 msgid "Make the translation job faster and more effective. The Pro version turns this page into a bulk workflow."
 msgstr ""
 
-#: admin/views/translations.php:341
+#: admin/views/translations.php:396
 msgid "Batch processing — select hundreds of posts at once and let them translate in parallel in the background, instead of going item by item."
 msgstr ""
 
-#: admin/views/translations.php:342
+#: admin/views/translations.php:397
 msgid "Automatic translation — new text is translated as TranslatePress collects it, within a daily limit you set, without opening this screen."
 msgstr ""
 
-#: admin/views/translations.php:358
+#: admin/views/translations.php:413
 msgid "Pages that already have a translation. The whole page is translated again from scratch in the languages you pick: every string is replaced, including translations you corrected by hand in the TranslatePress editor. To translate only what is missing, use Translate on the list instead."
 msgstr ""
 
-#: admin/views/translations.php:361
+#: admin/views/translations.php:416
 msgid "Select a content type:"
 msgstr ""
 
-#: admin/views/translations.php:364
+#: admin/views/translations.php:419
 msgid "Content Type:"
 msgstr ""
 
-#: admin/views/translations.php:367
+#: admin/views/translations.php:422
 msgid "-- Select Content Type --"
 msgstr ""
 
-#: admin/views/translations.php:397
+#: admin/views/translations.php:452
 msgid "Back"
 msgstr ""
 
@@ -1475,64 +1493,64 @@ msgstr ""
 msgid "PRO"
 msgstr ""
 
-#: includes/class-latwaitt-llm-api.php:169
-#: includes/class-latwaitt-llm-api.php:431
-#: includes/class-latwaitt-llm-api.php:499
+#: includes/class-latwaitt-llm-api.php:176
+#: includes/class-latwaitt-llm-api.php:438
+#: includes/class-latwaitt-llm-api.php:506
 msgid "OpenAI API key is not configured"
 msgstr ""
 
-#: includes/class-latwaitt-llm-api.php:173
-#: includes/class-latwaitt-llm-api.php:435
-#: includes/class-latwaitt-llm-api.php:503
-#: includes/class-latwaitt-llm-gemini.php:121
+#: includes/class-latwaitt-llm-api.php:180
+#: includes/class-latwaitt-llm-api.php:442
+#: includes/class-latwaitt-llm-api.php:510
+#: includes/class-latwaitt-llm-gemini.php:124
 #: includes/class-latwaitt-mt-provider.php:128
 #: includes/class-latwaitt-mt-provider.php:135
 msgid "Content to translate is empty"
 msgstr ""
 
-#: includes/class-latwaitt-llm-api.php:368
-#: includes/class-latwaitt-llm-api.php:396
-#: includes/class-latwaitt-llm-gemini.php:181
-#: includes/class-latwaitt-llm-gemini.php:206
-#: includes/class-latwaitt-llm-gemini.php:233
+#: includes/class-latwaitt-llm-api.php:375
+#: includes/class-latwaitt-llm-api.php:403
+#: includes/class-latwaitt-llm-gemini.php:184
+#: includes/class-latwaitt-llm-gemini.php:209
+#: includes/class-latwaitt-llm-gemini.php:236
 #: includes/class-latwaitt-mt-provider.php:236
 msgid "Invalid API response format"
 msgstr ""
 
-#: includes/class-latwaitt-llm-api.php:379
+#: includes/class-latwaitt-llm-api.php:386
 msgid "Content blocked by OpenAI safety filter"
 msgstr ""
 
-#: includes/class-latwaitt-llm-api.php:467
+#: includes/class-latwaitt-llm-api.php:474
 #: includes/class-latwaitt-llm-provider.php:801
 msgid "Unknown API error"
 msgstr ""
 
-#: includes/class-latwaitt-llm-api.php:589
+#: includes/class-latwaitt-llm-api.php:596
 msgid "The batch input file was uploaded but no file id came back."
 msgstr ""
 
-#: includes/class-latwaitt-llm-api.php:615
+#: includes/class-latwaitt-llm-api.php:622
 msgid "The batch was created but no batch id came back."
 msgstr ""
 
-#: includes/class-latwaitt-llm-api.php:681
+#: includes/class-latwaitt-llm-api.php:688
 msgid "The batch finished without an output file."
 msgstr ""
 
-#: includes/class-latwaitt-llm-api.php:698
+#: includes/class-latwaitt-llm-api.php:705
 msgid "The batch output has no line for this translation."
 msgstr ""
 
-#: includes/class-latwaitt-llm-api.php:709
+#: includes/class-latwaitt-llm-api.php:716
 msgid "The request inside the batch failed."
 msgstr ""
 
-#: includes/class-latwaitt-llm-api.php:716
+#: includes/class-latwaitt-llm-api.php:723
 msgid "The batch output line has no response body."
 msgstr ""
 
-#: includes/class-latwaitt-llm-api.php:755
+#: includes/class-latwaitt-llm-api.php:762
 msgid "The batch output file could not be downloaded."
 msgstr ""
 
@@ -1548,19 +1566,19 @@ msgstr ""
 msgid "Background (OpenAI only)"
 msgstr ""
 
-#: includes/class-latwaitt-llm-gemini.php:117
+#: includes/class-latwaitt-llm-gemini.php:120
 msgid "Gemini API key is not configured"
 msgstr ""
 
-#: includes/class-latwaitt-llm-gemini.php:172
+#: includes/class-latwaitt-llm-gemini.php:175
 msgid "Gemini translations are not polled — they complete in the request that sends them."
 msgstr ""
 
-#: includes/class-latwaitt-llm-gemini.php:195
+#: includes/class-latwaitt-llm-gemini.php:198
 msgid "Content blocked by Gemini safety filter"
 msgstr ""
 
-#: includes/class-latwaitt-llm-gemini.php:216
+#: includes/class-latwaitt-llm-gemini.php:219
 msgid "Translation was truncated because it exceeded the output limit"
 msgstr ""
 
@@ -2167,32 +2185,32 @@ msgstr ""
 msgid "Translating URL slugs automatically needs the TranslatePress SEO Pack add-on."
 msgstr ""
 
-#: latw-ai-translation-for-translatepress.php:361
+#: latw-ai-translation-for-translatepress.php:363
 msgid "Every Minute"
 msgstr ""
 
 #. translators: 1: Required PHP version, 2: Current PHP version
-#: latw-ai-translation-for-translatepress.php:380
+#: latw-ai-translation-for-translatepress.php:388
 #, php-format
 msgid "LATW AI Translation for TranslatePress requires PHP version %1$s or higher. You are running version %2$s."
 msgstr ""
 
 #. translators: 1: Required WordPress version, 2: Current WordPress version
-#: latw-ai-translation-for-translatepress.php:390
+#: latw-ai-translation-for-translatepress.php:398
 #, php-format
 msgid "LATW AI Translation for TranslatePress requires WordPress version %1$s or higher. You are running version %2$s."
 msgstr ""
 
-#: latw-ai-translation-for-translatepress.php:398
+#: latw-ai-translation-for-translatepress.php:406
 msgid "LATW AI Translation for TranslatePress requires the TranslatePress plugin to be installed and activated."
 msgstr ""
 
 #. translators: 1: Required TranslatePress version, 2: Current TranslatePress version
-#: latw-ai-translation-for-translatepress.php:405
+#: latw-ai-translation-for-translatepress.php:413
 #, php-format
 msgid "LATW AI Translation for TranslatePress requires TranslatePress %1$s or higher. You are running version %2$s."
 msgstr ""
 
-#: latw-ai-translation-for-translatepress.php:413
+#: latw-ai-translation-for-translatepress.php:421
 msgid "LATW AI Translation for TranslatePress needs at least two languages set up in TranslatePress before it can translate anything."
 msgstr ""

@@ -25,9 +25,10 @@ $latwaitt_cloud_site = $latwaitt_cloud_ok ? LATWAITT_Cloud::site_url('settings')
 
         <?php if (!$latwaitt_cloud_ok): ?>
             <?php if ($latwaitt_cloud): ?>
-                <p><strong><?php esc_html_e('Connection lost', 'latw-ai-translation-for-translatepress'); ?></strong> — <?php esc_html_e('the site security keys changed, so the connection secret can no longer be read. Connect the site again.', 'latw-ai-translation-for-translatepress'); ?></p>
+                <p class="latwaitt-text-error"><strong><?php esc_html_e('Connection lost', 'latw-ai-translation-for-translatepress'); ?></strong> — <?php esc_html_e('the site security keys changed, so the connection secret can no longer be read. Connect the site again.', 'latw-ai-translation-for-translatepress'); ?></p>
             <?php endif; ?>
-            <p>
+            <p class="latwaitt-cloud-pitch"><?php esc_html_e('Translations run on LATW servers. The model, LATW Credits or your own API key, the prompt, the glossary, the website description and the budget limits are set per site in LATW Cloud.', 'latw-ai-translation-for-translatepress'); ?></p>
+            <p class="latwaitt-button-row">
                 <button type="button" class="button button-primary" id="latwaitt-cloud-connect"><?php esc_html_e('Connect with LATW', 'latw-ai-translation-for-translatepress'); ?></button>
                 <?php // A lost connection still locks the engine (LATWAITT_LLM_Factory::get_active_provider()) — this is the way out. ?>
                 <?php if ($latwaitt_cloud): ?>
@@ -35,10 +36,10 @@ $latwaitt_cloud_site = $latwaitt_cloud_ok ? LATWAITT_Cloud::site_url('settings')
                 <?php endif; ?>
             </p>
         <?php else: ?>
-            <table class="widefat striped" style="max-width:640px;">
+            <table class="widefat latwaitt-kv-table">
                 <tbody>
                     <tr>
-                        <td style="width:160px;"><?php esc_html_e('Status', 'latw-ai-translation-for-translatepress'); ?></td>
+                        <td><?php esc_html_e('Status', 'latw-ai-translation-for-translatepress'); ?></td>
                         <td>
                             <strong><?php esc_html_e('Connected', 'latw-ai-translation-for-translatepress'); ?></strong>
                             <?php if ($latwaitt_cloud['connected_at'] !== ''): ?>
@@ -71,7 +72,7 @@ $latwaitt_cloud_site = $latwaitt_cloud_ok ? LATWAITT_Cloud::site_url('settings')
             <p class="description">
                 <?php esc_html_e('Translations run on LATW servers. The model, LATW Credits or your own API key, the prompt, the glossary, the website description and the budget limits are set per site in LATW Cloud.', 'latw-ai-translation-for-translatepress'); ?>
             </p>
-            <p>
+            <p class="latwaitt-button-row">
                 <?php if ($latwaitt_cloud_site !== ''): ?>
                     <a class="button" href="<?php echo esc_url($latwaitt_cloud_site); ?>" target="_blank" rel="noopener noreferrer"><?php esc_html_e('Site settings in LATW Cloud', 'latw-ai-translation-for-translatepress'); ?> ↗</a>
                 <?php endif; ?>

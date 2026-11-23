@@ -15,10 +15,12 @@ if (empty($latwaitt_queue_items)) {
     return;
 }
 ?>
-<div class="latwaitt-queue-section" style="background: #fff; padding: 20px; border: 1px solid #ccd0d4; border-radius: 4px; margin-bottom: 20px;">
-    <h2 style="margin-top: 0;">
-        <?php esc_html_e('Active Translation Queue', 'latw-ai-translation-for-translatepress'); ?>
-    </h2>
+<div class="latwaitt-queue-section">
+    <div class="latwaitt-section-head">
+        <span class="latwaitt-dot latwaitt-dot-processing is-live"></span>
+        <h2><?php esc_html_e('Active Translation Queue', 'latw-ai-translation-for-translatepress'); ?></h2>
+        <span class="latwaitt-count"><?php echo esc_html(number_format_i18n(isset($latwaitt_queue_data['total']) ? (int) $latwaitt_queue_data['total'] : count($latwaitt_queue_items))); ?></span>
+    </div>
     <table class="wp-list-table widefat fixed striped">
         <thead>
             <tr>
@@ -62,17 +64,17 @@ if (empty($latwaitt_queue_items)) {
                 </td>
                 <td>
                     <?php if ($latwaitt_item['status'] === 'pending'): ?>
-                        <span style="color: #9e9e9e; font-weight: 600;">⏳ <?php esc_html_e('Waiting...', 'latw-ai-translation-for-translatepress'); ?></span>
+                        <span class="latwaitt-status latwaitt-status-waiting"><?php esc_html_e('Waiting...', 'latw-ai-translation-for-translatepress'); ?></span>
                     <?php elseif ($latwaitt_item['status'] === 'preparing'): ?>
-                        <span style="color: #9e9e9e; font-weight: 600;">⏳ <?php esc_html_e('Preparing...', 'latw-ai-translation-for-translatepress'); ?></span>
+                        <span class="latwaitt-status latwaitt-status-waiting"><?php esc_html_e('Preparing...', 'latw-ai-translation-for-translatepress'); ?></span>
                     <?php elseif ($latwaitt_item['status'] === 'queued'): ?>
-                        <span style="color: #f0b849; font-weight: 600;">⏳ <?php esc_html_e('Queued', 'latw-ai-translation-for-translatepress'); ?></span>
+                        <span class="latwaitt-status latwaitt-status-pending"><?php esc_html_e('Queued', 'latw-ai-translation-for-translatepress'); ?></span>
                     <?php elseif ($latwaitt_item['status'] === 'in_progress'): ?>
-                        <span style="color: #00a32a; font-weight: 600;">⚙️ <?php esc_html_e('Translating...', 'latw-ai-translation-for-translatepress'); ?></span>
+                        <span class="latwaitt-status latwaitt-status-processing"><?php esc_html_e('Translating...', 'latw-ai-translation-for-translatepress'); ?></span>
                     <?php elseif ($latwaitt_item['status'] === 'cloud'): ?>
-                        <span style="color: #2271b1; font-weight: 600;">☁️ <?php esc_html_e('In LATW Cloud', 'latw-ai-translation-for-translatepress'); ?></span>
+                        <span class="latwaitt-status latwaitt-status-processing"><?php esc_html_e('In LATW Cloud', 'latw-ai-translation-for-translatepress'); ?></span>
                     <?php else: ?>
-                        <span><?php echo esc_html($latwaitt_item['status']); ?></span>
+                        <span class="latwaitt-status"><?php echo esc_html($latwaitt_item['status']); ?></span>
                     <?php endif; ?>
                 </td>
                 <td><?php echo esc_html(wp_date('Y-m-d H:i:s', $latwaitt_item['scheduled'])); ?></td>
@@ -90,7 +92,7 @@ if (empty($latwaitt_queue_items)) {
         </tbody>
     </table>
     <?php if (!empty($latwaitt_queue_data['total_pages']) && $latwaitt_queue_data['total_pages'] > 1): ?>
-    <div class="tablenav bottom" style="margin-top: 10px;">
+    <div class="tablenav bottom">
         <div class="tablenav-pages">
             <?php
             $latwaitt_qtotal_pages = (int) $latwaitt_queue_data['total_pages'];
