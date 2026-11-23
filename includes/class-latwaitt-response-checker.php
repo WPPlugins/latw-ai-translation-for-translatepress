@@ -16,6 +16,45 @@ class LATWAITT_Response_Checker {
     const LAST_RAN_OPTION = 'latwaitt_cron_last_ran';
 
     /**
+     * Timestamp of the last run started by hand (the "Check Responses" /
+     * "Process queue now" buttons). Kept apart from LAST_RAN_OPTION so a
+     * manual run never passes for a working cron.
+     */
+    const LAST_MANUAL_OPTION = 'latwaitt_cron_last_manual';
+
+    /**
+     * Timestamp of the last automatic run while DISABLE_WP_CRON was on — so
+     * started by a server cron calling wp-cron.php, or by WP-CLI. Only these
+     * prove the queue moves once page loads no longer start WP-Cron; a run
+     * from before the constant was set does not.
+     */
+    const LAST_SERVER_RUN_OPTION = 'latwaitt_cron_last_server_run';
+
+    /**
+     * When a request first saw the event overdue, 0 once WP-Cron ran it.
+     * Autoloaded: read on every request while the event is late.
+     */
+    const OVERDUE_SINCE_OPTION = 'latwaitt_cron_overdue_since';
+
+    /**
+     * How late the event must be before a request counts it as overdue.
+     */
+    const OVERDUE_AFTER = MINUTE_IN_SECONDS;
+
+    /**
+     * How long the event must stay overdue before WP-Cron is reported as not
+     * running. Working WP-Cron fires within seconds of the next page load, so
+     * this only has to ride out a busy lock or one slow request.
+     */
+    const STALL_GRACE = 2 * MINUTE_IN_SECONDS;
+
+    /**
+     * An automatic run this recent means WP-Cron works, only slowly (e.g. a
+     * server cron every few minutes) — not reported as stalled.
+     */
+    const RECENT_RUN = 15 * MINUTE_IN_SECONDS;
+
+    /**
      * How many times a response the engine reported as failed is sent again
      * before the row is marked failed for good.
      */
@@ -73,14 +112,88 @@ class LATWAITT_Response_Checker {
         if (!self::is_needed()) {
             if ($timestamp) {
                 wp_clear_scheduled_hook(self::CRON_HOOK);
+                self::clear_overdue();
             }
             return;
         }
 
-        if (!$timestamp || $timestamp < time() - 300) {
+        if (!$timestamp) {
+            // A fresh schedule: nothing has been waiting yet.
+            self::clear_overdue();
+            $this->schedule_checks();
+            return;
+        }
+
+        // Note when the event was first seen late. WP-Cron clears it as soon
+        // as it runs; a manual run does not, so it keeps counting.
+        if ($timestamp && $timestamp < time() - self::OVERDUE_AFTER && !get_option(self::OVERDUE_SINCE_OPTION)) {
+            update_option(self::OVERDUE_SINCE_OPTION, time(), true);
+        }
+
+        if ($timestamp < time() - 300) {
             wp_clear_scheduled_hook(self::CRON_HOOK);
             $this->schedule_checks();
         }
+    }
+
+    /**
+     * Whether DISABLE_WP_CRON is on: page loads never start WP-Cron.
+     *
+     * @return bool
+     */
+    private static function wp_cron_disabled() {
+        return defined('DISABLE_WP_CRON') && DISABLE_WP_CRON;
+    }
+
+    /**
+     * The last run that shows the queue moves on its own as the site is set
+     * up now: with DISABLE_WP_CRON only a server cron / WP-CLI run counts.
+     *
+     * @return int Unix timestamp, 0 if none.
+     */
+    private static function last_automatic_run() {
+        $option = self::wp_cron_disabled() ? self::LAST_SERVER_RUN_OPTION : self::LAST_RAN_OPTION;
+
+        return (int) get_option($option, 0);
+    }
+
+    /**
+     * Forget that the event was overdue.
+     */
+    private static function clear_overdue() {
+        if (get_option(self::OVERDUE_SINCE_OPTION)) {
+            update_option(self::OVERDUE_SINCE_OPTION, 0, true);
+        }
+    }
+
+    /**
+     * Whether WP-Cron is confirmed not to run on this site, i.e. no automatic
+     * run happened recently and either:
+     * - DISABLE_WP_CRON is on: page loads never start WP-Cron, so this is
+     *   known at once (WordPress Playground, hosts that disable it). A server
+     *   cron calling wp-cron.php leaves a recent run and clears it; or
+     * - the event has stayed overdue past the grace period. A cron that is
+     *   only a moment late is not reported.
+     *
+     * @return bool
+     */
+    public static function is_stalled() {
+        if (!self::is_needed()) {
+            return false;
+        }
+
+        $last_ran = self::last_automatic_run();
+        if ($last_ran && time() - $last_ran < self::RECENT_RUN) {
+            return false;
+        }
+
+        if (self::wp_cron_disabled()) {
+            return true;
+        }
+
+        $since = (int) get_option(self::OVERDUE_SINCE_OPTION, 0);
+
+        return $since && time() - $since >= self::STALL_GRACE;
     }
 
     /**
@@ -220,8 +333,19 @@ class LATWAITT_Response_Checker {
      * Cron entry point.
      */
     public function check_all_pending_responses() {
-        // Record that cron fired at all, even when we bail on the lock.
-        update_option(self::LAST_RAN_OPTION, time(), false);
+        // Record who started the run (even if locked). Only WP-Cron and WP-CLI
+        // (a server cron) prove that the queue moves on its own; a click on
+        // the button must not make WP-Cron look healthy.
+        $cli = defined('WP_CLI') && WP_CLI;
+        if (wp_doing_cron() || $cli) {
+            update_option(self::LAST_RAN_OPTION, time(), false);
+            if ($cli || self::wp_cron_disabled()) {
+                update_option(self::LAST_SERVER_RUN_OPTION, time(), false);
+            }
+            self::clear_overdue();
+        } else {
+            update_option(self::LAST_MANUAL_OPTION, time(), false);
+        }
 
         if (get_transient(self::LOCK_KEY)) {
             $this->logger->debug('Response checker already running – skipping');
@@ -239,40 +363,56 @@ class LATWAITT_Response_Checker {
     }
 
     /**
-     * WP-Cron health, surfaced on the dashboard.
+     * Return WP-Cron health status for display in the dashboard.
      *
-     * `needed` is false when LATW Cloud is the engine and no local work is
-     * left: the cron is then switched off on purpose.
+     * Only runs started by WP-Cron (or WP-CLI) count: a manual "Check
+     * Responses" never makes the cron look healthy.
      *
-     * @return array{disabled_wp_cron:bool,alternate_wp_cron:bool,next_scheduled:int|false,last_ran:int|false,is_overdue:bool,needed:bool,status:string}
+     * @return array {
+     *     @type bool        $disabled_wp_cron   True when DISABLE_WP_CRON is set to true.
+     *     @type bool        $alternate_wp_cron  True when ALTERNATE_WP_CRON is set to true.
+     *     @type int|false   $next_scheduled     Unix timestamp of next scheduled run, or false.
+     *     @type int|false   $last_ran           Unix timestamp of the last automatic run (with DISABLE_WP_CRON: by a server cron), or false.
+     *     @type int|false   $last_manual        Unix timestamp of the last manual run, or false.
+     *     @type int|false   $overdue_since      When the event was first seen overdue, or false.
+     *     @type bool        $is_overdue         True when the event is waiting past its due time.
+     *     @type bool        $stalled            True when WP-Cron is confirmed not to run (see is_stalled()).
+     *     @type bool        $needed             False when LATW Cloud is the engine and no local work is left.
+     *     @type string      $status             'ok' | 'waiting' | 'warning' | 'error'.
+     * }
      */
     public static function get_cron_health() {
-        $disabled  = defined('DISABLE_WP_CRON') && DISABLE_WP_CRON;
-        $alternate = defined('ALTERNATE_WP_CRON') && ALTERNATE_WP_CRON;
-        $next      = wp_next_scheduled(self::CRON_HOOK);
-        $last_ran  = get_option(self::LAST_RAN_OPTION, false);
+        $disabled      = self::wp_cron_disabled();
+        $alternate     = defined('ALTERNATE_WP_CRON') && ALTERNATE_WP_CRON;
+        $next          = wp_next_scheduled(self::CRON_HOOK);
+        $last_ran      = self::last_automatic_run();
+        $last_manual   = (int) get_option(self::LAST_MANUAL_OPTION, 0);
+        $overdue_since = (int) get_option(self::OVERDUE_SINCE_OPTION, 0);
+        $stalled       = self::is_stalled();
 
-        $overdue_threshold = 5 * MINUTE_IN_SECONDS;
-        $is_overdue        = ($next && $next < (time() - $overdue_threshold));
-
-        if ($disabled) {
-            // A real system cron may still be hitting wp-cron.php, so judge by
-            // whether the job actually ran recently rather than by the constant.
-            $status = ($last_ran && (time() - $last_ran) < 10 * MINUTE_IN_SECONDS) ? 'ok' : 'warning';
+        if ($stalled) {
+            $status = 'error'; // confirmed: WP-Cron does not run here
+        } elseif ($last_ran && (time() - $last_ran) < 10 * MINUTE_IN_SECONDS) {
+            $status = 'ok'; // WP-Cron (or a server cron) ran it recently
         } elseif (!$next) {
-            $status = 'error';
-        } elseif ($is_overdue) {
+            $status = 'error'; // not scheduled at all
+        } elseif ($disabled) {
+            // Runs only if the host calls wp-cron.php from a real cron job.
             $status = 'warning';
         } else {
-            $status = 'ok';
+            // Not seen running yet: give it time before calling it broken.
+            $status = 'waiting';
         }
 
         return array(
             'disabled_wp_cron'  => $disabled,
             'alternate_wp_cron' => $alternate,
             'next_scheduled'    => $next,
-            'last_ran'          => $last_ran ? (int) $last_ran : false,
-            'is_overdue'        => $is_overdue,
+            'last_ran'          => $last_ran ?: false,
+            'last_manual'       => $last_manual ?: false,
+            'overdue_since'     => $overdue_since ?: false,
+            'is_overdue'        => (bool) $overdue_since,
+            'stalled'           => $stalled,
             'needed'            => self::is_needed(),
             'status'            => $status,
         );

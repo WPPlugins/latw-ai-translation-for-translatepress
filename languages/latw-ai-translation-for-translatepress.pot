@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: LATW AI Translation for TranslatePress – Automatic Translation with OpenAI & Gemini 1.1.0\n"
+"Project-Id-Version: LATW AI Translation for TranslatePress – Automatic Translation with OpenAI & Gemini 1.1.1\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/latw-ai-translation-for-translatepress\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-23T08:49:56+00:00\n"
+"POT-Creation-Date: 2026-11-23T13:22:27+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: latw-ai-translation-for-translatepress\n"
@@ -42,88 +42,115 @@ msgstr ""
 msgid "Open settings"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:153
+#: admin/class-latwaitt-admin.php:176
+#: admin/views/dashboard.php:166
+msgid "WP-Cron is not running on this site"
+msgstr ""
+
+#: admin/class-latwaitt-admin.php:178
+msgid "Translations are sent and collected in the background by WP-Cron, which has not run here. Until it does, queued translations will not move on their own — press the button to process the queue now. Press it again later to collect translations that are still in progress."
+msgstr ""
+
+#: admin/class-latwaitt-admin.php:179
+#: admin/views/dashboard.php:133
+#: admin/views/dashboard.php:157
+msgid "WP-Cron Health"
+msgstr ""
+
+#. translators: %s: number of translations waiting in the queue
+#: admin/class-latwaitt-admin.php:186
+#, php-format
+msgid "%s translation waiting in the queue."
+msgid_plural "%s translations waiting in the queue."
+msgstr[0] ""
+msgstr[1] ""
+
+#: admin/class-latwaitt-admin.php:195
+msgid "Process queue now"
+msgstr ""
+
+#: admin/class-latwaitt-admin.php:210
 msgid "Docs"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:154
+#: admin/class-latwaitt-admin.php:211
 msgid "(opens in a new tab)"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:158
+#: admin/class-latwaitt-admin.php:215
 msgid "Support"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:185
-#: admin/class-latwaitt-admin.php:186
+#: admin/class-latwaitt-admin.php:242
+#: admin/class-latwaitt-admin.php:243
 msgid "AI Translation"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:195
+#: admin/class-latwaitt-admin.php:252
 #: admin/views/dashboard.php:36
 msgid "Dashboard"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:198
+#: admin/class-latwaitt-admin.php:255
 #: admin/views/translations.php:68
 msgid "Pages"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:199
+#: admin/class-latwaitt-admin.php:256
 #: admin/views/string-translations.php:70
 msgid "String Translation"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:226
+#: admin/class-latwaitt-admin.php:283
 msgid "History"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:227
-#: admin/class-latwaitt-admin.php:434
+#: admin/class-latwaitt-admin.php:284
+#: admin/class-latwaitt-admin.php:491
 #: admin/views/settings.php:28
 #: admin/views/string-translations.php:110
 #: admin/views/translations.php:89
 msgid "Settings"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:245
-#: admin/class-latwaitt-admin.php:246
+#: admin/class-latwaitt-admin.php:302
+#: admin/class-latwaitt-admin.php:303
 #: admin/views/settings.php:19
 msgid "Logs"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:270
+#: admin/class-latwaitt-admin.php:327
 msgid "OK"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:271
-#: admin/class-latwaitt-admin.php:405
+#: admin/class-latwaitt-admin.php:328
+#: admin/class-latwaitt-admin.php:462
 #: admin/views/partials/queue-table.php:86
 msgid "Cancel"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:358
+#: admin/class-latwaitt-admin.php:415
 msgid "Are you sure you want to translate this post?"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:359
+#: admin/class-latwaitt-admin.php:416
 #: admin/views/partials/queue-table.php:73
 msgid "Translating..."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:360
+#: admin/class-latwaitt-admin.php:417
 msgid "Translation completed successfully"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:361
+#: admin/class-latwaitt-admin.php:418
 msgid "Translation failed"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:364
+#: admin/class-latwaitt-admin.php:421
 msgid "Are you sure you want to cancel this translation?"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:365
+#: admin/class-latwaitt-admin.php:422
 msgid ""
 "Are you sure you want to cancel this translation?\n"
 "\n"
@@ -131,35 +158,35 @@ msgid ""
 msgstr ""
 
 #. translators: Shown on the copy button for a couple of seconds after the WP-CLI command has been copied.
-#: admin/class-latwaitt-admin.php:367
+#: admin/class-latwaitt-admin.php:424
 msgid "Copied!"
 msgstr ""
 
 #. translators: %d: number of pages about to be translated again
-#: admin/class-latwaitt-admin.php:371
+#: admin/class-latwaitt-admin.php:428
 #, php-format
 msgid "Translate %d page(s) again from scratch? Every string of the page is replaced in the selected languages, including translations you corrected by hand."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:372
+#: admin/class-latwaitt-admin.php:429
 msgid "Search pages…"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:373
+#: admin/class-latwaitt-admin.php:430
 msgid "No pages found matching your search."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:374
+#: admin/class-latwaitt-admin.php:431
 msgid "No page of this type has a translation yet."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:375
+#: admin/class-latwaitt-admin.php:432
 #: admin/views/translations.php:279
 #: admin/views/translations.php:330
 msgid "Title"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:376
+#: admin/class-latwaitt-admin.php:433
 #: admin/views/history.php:69
 #: admin/views/partials/cloud-engine.php:42
 #: admin/views/partials/queue-table.php:30
@@ -168,188 +195,188 @@ msgstr ""
 msgid "Status"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:377
+#: admin/class-latwaitt-admin.php:434
 #: admin/views/translations.php:282
 #: admin/views/translations.php:356
 msgid "Languages"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:378
+#: admin/class-latwaitt-admin.php:435
 #: admin/views/translations.php:283
 #: admin/views/translations.php:366
 msgid "Last Modified"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:379
+#: admin/class-latwaitt-admin.php:436
 #: admin/views/partials/queue-table.php:32
 #: admin/views/translations.php:284
 #: admin/views/translations.php:369
 msgid "Actions"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:380
+#: admin/class-latwaitt-admin.php:437
 #: admin/views/translations.php:155
 #: admin/views/translations.php:347
 msgid "Published"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:381
+#: admin/class-latwaitt-admin.php:438
 #: admin/views/translations.php:156
 #: admin/views/translations.php:347
 msgid "Draft"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:382
+#: admin/class-latwaitt-admin.php:439
 #: admin/views/partials/language-cell.php:64
 msgid "All Languages"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:383
+#: admin/class-latwaitt-admin.php:440
 #: admin/views/partials/language-cell.php:85
 #: admin/views/partials/queue-table.php:71
 msgid "Queued"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:384
+#: admin/class-latwaitt-admin.php:441
 #: admin/views/translations.php:373
 msgid "Translate"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:385
+#: admin/class-latwaitt-admin.php:442
 #: admin/views/translations.php:431
 msgid "Load Pages"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:389
+#: admin/class-latwaitt-admin.php:446
 msgid "Select at least one language to translate."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:390
+#: admin/class-latwaitt-admin.php:447
 msgid "Select at least one page to translate."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:391
+#: admin/class-latwaitt-admin.php:448
 msgid "Select a content type."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:392
+#: admin/class-latwaitt-admin.php:449
 msgid "Select at least one string."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:393
+#: admin/class-latwaitt-admin.php:450
 msgid "Select at least one target language for the chosen strings."
 msgstr ""
 
 #. translators: %d: number of pages about to be queued
-#: admin/class-latwaitt-admin.php:395
+#: admin/class-latwaitt-admin.php:452
 #, php-format
 msgid "Queue %d page(s) for translation?"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:396
+#: admin/class-latwaitt-admin.php:453
 msgid "The translation could not be queued."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:397
+#: admin/class-latwaitt-admin.php:454
 msgid "The pages could not be loaded."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:398
+#: admin/class-latwaitt-admin.php:455
 msgid "The translation could not be cancelled."
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:399
+#: admin/class-latwaitt-admin.php:456
 msgid "The responses could not be checked."
 msgstr ""
 
 #. translators: %s: the error the browser reported for the request, such as "timeout" or "Internal Server Error"
-#: admin/class-latwaitt-admin.php:401
+#: admin/class-latwaitt-admin.php:458
 #, php-format
 msgid "The request failed: %s"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:402
+#: admin/class-latwaitt-admin.php:459
 msgid "Queueing…"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:403
+#: admin/class-latwaitt-admin.php:460
 #: admin/views/translations.php:437
 msgid "Loading…"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:404
+#: admin/class-latwaitt-admin.php:461
 msgid "Cancelling…"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:406
+#: admin/class-latwaitt-admin.php:463
 msgid "Cancel translation"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:407
+#: admin/class-latwaitt-admin.php:464
 msgid "Keep it"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:408
+#: admin/class-latwaitt-admin.php:465
 #: includes/class-latwaitt-ajax-handler.php:655
 msgid "Translation cancelled"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:409
+#: admin/class-latwaitt-admin.php:466
 msgid "Checking…"
 msgstr ""
 
 #. translators: %d: ID of the queued string batch
-#: admin/class-latwaitt-admin.php:413
+#: admin/class-latwaitt-admin.php:470
 #, php-format
 msgid "String batch #%d"
 msgstr ""
 
 #. translators: %s: status of the queued job, such as "completed"
-#: admin/class-latwaitt-admin.php:415
+#: admin/class-latwaitt-admin.php:472
 #, php-format
 msgid "status: %s"
 msgstr ""
 
 #. translators: %d: number of strings in the batch
-#: admin/class-latwaitt-admin.php:417
+#: admin/class-latwaitt-admin.php:474
 #, php-format
 msgid "strings: %d"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:418
+#: admin/class-latwaitt-admin.php:475
 #: admin/views/history.php:65
 msgid "ID"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:419
+#: admin/class-latwaitt-admin.php:476
 msgid "Kind"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:420
+#: admin/class-latwaitt-admin.php:477
 msgid "Name"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:421
+#: admin/class-latwaitt-admin.php:478
 msgid "Source"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:422
+#: admin/class-latwaitt-admin.php:479
 #: admin/class-latwaitt-settings.php:234
 msgid "Translation"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:423
+#: admin/class-latwaitt-admin.php:480
 #: admin/views/history.php:263
 #: admin/views/translations.php:409
 msgid "Close"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:424
+#: admin/class-latwaitt-admin.php:481
 #: admin/views/history.php:73
 msgid "Error"
 msgstr ""
 
-#: admin/class-latwaitt-admin.php:425
+#: admin/class-latwaitt-admin.php:482
 msgid "Unsaved changes"
 msgstr ""
 
@@ -452,11 +479,6 @@ msgstr ""
 msgid "In Progress:"
 msgstr ""
 
-#: admin/views/dashboard.php:133
-#: admin/views/dashboard.php:155
-msgid "WP-Cron Health"
-msgstr ""
-
 #: admin/views/dashboard.php:136
 msgid "Not needed with LATW Cloud"
 msgstr ""
@@ -465,106 +487,136 @@ msgstr ""
 msgid "LATW Cloud translates on its own servers and writes the results back through the WordPress REST API, so this site does not run a background cron for translations."
 msgstr ""
 
-#: admin/views/dashboard.php:160
+#: admin/views/dashboard.php:162
 msgid "Cron is working correctly"
 msgstr ""
 
-#: admin/views/dashboard.php:162
+#: admin/views/dashboard.php:164
+msgid "Waiting for WP-Cron to run"
+msgstr ""
+
+#: admin/views/dashboard.php:168
 msgid "Cron may be restricted on this host"
 msgstr ""
 
-#: admin/views/dashboard.php:164
+#: admin/views/dashboard.php:170
 msgid "Cron is not scheduled or not running"
 msgstr ""
 
-#: admin/views/dashboard.php:173
+#: admin/views/dashboard.php:179
 msgid "Yes — WP-Cron disabled in wp-config.php"
 msgstr ""
 
-#: admin/views/dashboard.php:175
-#: admin/views/dashboard.php:184
+#: admin/views/dashboard.php:181
+#: admin/views/dashboard.php:190
 msgid "No"
 msgstr ""
 
-#: admin/views/dashboard.php:183
+#: admin/views/dashboard.php:189
 msgid "Yes"
 msgstr ""
 
-#: admin/views/dashboard.php:188
+#: admin/views/dashboard.php:194
 msgid "Next scheduled run:"
 msgstr ""
 
-#: admin/views/dashboard.php:194
+#: admin/views/dashboard.php:200
 msgid "overdue!"
 msgstr ""
 
-#: admin/views/dashboard.php:196
+#: admin/views/dashboard.php:202
 msgid "from now"
 msgstr ""
 
-#: admin/views/dashboard.php:199
+#: admin/views/dashboard.php:205
 msgid "Not scheduled!"
 msgstr ""
 
-#: admin/views/dashboard.php:204
+#: admin/views/dashboard.php:210
 msgid "Last ran:"
 msgstr ""
 
-#: admin/views/dashboard.php:208
+#: admin/views/dashboard.php:214
+#: admin/views/dashboard.php:229
 msgid "ago"
 msgstr ""
 
-#: admin/views/dashboard.php:211
+#: admin/views/dashboard.php:217
 msgid "too long ago"
 msgstr ""
 
-#: admin/views/dashboard.php:214
+#: admin/views/dashboard.php:220
 msgid "Never recorded (cron has not fired yet)"
 msgstr ""
 
-#: admin/views/dashboard.php:223
+#: admin/views/dashboard.php:226
+msgid "Last manual check"
+msgstr ""
+
+#: admin/views/dashboard.php:235
+msgid "WP-Cron has not run the translation queue recently. It runs when someone visits the site, so this usually clears up within a minute. If it does not, this card will say so."
+msgstr ""
+
+#: admin/views/dashboard.php:241
 msgid "Run the queue from a server cron job"
 msgstr ""
 
-#: admin/views/dashboard.php:225
+#: admin/views/dashboard.php:243
 msgid "You can manually process the translation queue by running the WP-CLI command below."
 msgstr ""
 
-#: admin/views/dashboard.php:228
+#: admin/views/dashboard.php:246
 msgid "WP-CLI:"
 msgstr ""
 
-#: admin/views/dashboard.php:231
+#: admin/views/dashboard.php:249
 msgid "Copy"
 msgstr ""
 
-#: admin/views/dashboard.php:239
-#: admin/views/dashboard.php:243
+#: admin/views/dashboard.php:257
+#: admin/views/dashboard.php:266
+#: admin/views/dashboard.php:270
 msgid "What this means:"
 msgstr ""
 
-#: admin/views/dashboard.php:240
+#: admin/views/dashboard.php:259
+msgid "DISABLE_WP_CRON is set to true in your wp-config.php and no server cron job is running wp-cron.php, so queued translations are not processed on their own."
+msgstr ""
+
+#: admin/views/dashboard.php:261
+msgid "The translation queue has been waiting for WP-Cron for a few minutes, but WP-Cron has not run it. Some hosts and sandboxes (such as WordPress Playground) block the request WordPress uses to start WP-Cron."
+msgstr ""
+
+#: admin/views/dashboard.php:264
+msgid "Solution: configure a real server cron job to trigger wp-cron.php every minute."
+msgstr ""
+
+#: admin/views/dashboard.php:267
 msgid "DISABLE_WP_CRON is set to true in your wp-config.php. This is common on hosts like GoDaddy that restrict WP-Cron. Automatic response checking will not work unless you have a real server cron job running wp-cron.php (e.g. every minute)."
 msgstr ""
 
-#: admin/views/dashboard.php:244
+#: admin/views/dashboard.php:271
 msgid "WP-Cron is scheduled but appears to be overdue. This can happen on low-traffic sites (WP-Cron only fires when someone visits the site) or when the host limits cron execution frequency."
 msgstr ""
 
-#: admin/views/dashboard.php:246
+#: admin/views/dashboard.php:273
 msgid "Solution: configure a real server cron job to trigger wp-cron.php every minute, or increase site traffic."
 msgstr ""
 
-#: admin/views/dashboard.php:248
+#: admin/views/dashboard.php:275
 msgid "WP-Cron appears to be disabled. Automatic background translation checking may not work."
 msgstr ""
 
-#: admin/views/dashboard.php:251
+#: admin/views/dashboard.php:278
 msgid "Workaround:"
 msgstr ""
 
+#: admin/views/dashboard.php:280
+msgid "Until then, use the \"Process queue now\" button at the top of every plugin screen to send queued translations and collect the finished ones."
+msgstr ""
+
 #. translators: %s: link to Settings > Advanced
-#: admin/views/dashboard.php:256
+#: admin/views/dashboard.php:286
 #, php-format
 msgid "Enable <a href=\"%s\"><strong>Manual Check Responses</strong></a> in Settings &rarr; Advanced. This adds a button on the Pages screen so you can manually trigger response checking whenever you need it — no cron required."
 msgstr ""
@@ -1710,7 +1762,7 @@ msgid "The translation was interrupted before it finished, most likely by the se
 msgstr ""
 
 #. translators: %s: engine id recorded on the queue row
-#: includes/class-latwaitt-response-checker.php:343
+#: includes/class-latwaitt-response-checker.php:483
 #, php-format
 msgid "No translation engine is available for \"%s\"."
 msgstr ""

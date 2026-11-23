@@ -72,8 +72,8 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
         <?php esc_html_e('Translate Again', 'latw-ai-translation-for-translatepress'); ?>
     </button>
 
-    <?php if (get_option('latwaitt_manual_check_responses') === 'yes'): ?>
-    <button type="button" class="button" id="latwaitt-check-responses-btn">
+    <?php if (LATWAITT_Admin::show_check_responses_button()): ?>
+    <button type="button" class="button latwaitt-check-responses-btn" id="latwaitt-check-responses-btn">
         <span class="dashicons dashicons-search"></span>
         <?php esc_html_e('Check Responses', 'latw-ai-translation-for-translatepress'); ?>
     </button>

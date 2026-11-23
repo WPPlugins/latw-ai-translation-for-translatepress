@@ -3,7 +3,7 @@ Contributors: szymon0zawadzki
 Tags: translatepress, ai translation, automatic translation, auto translate, openai
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 1.1.0
+Stable tag: 1.1.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -322,6 +322,10 @@ The version you have keeps working, but you stop receiving updates until you ren
 
 == Changelog ==
 
+= 1.1.1 =
+* Fix: after pressing "Check Responses", the WP-Cron Health card on the Dashboard said "Cron is working correctly" even when WP-Cron was not running at all. A manual check no longer counts as a cron run, and the card now shows "Waiting for WP-Cron to run" until WP-Cron really runs, and "WP-Cron is not running on this site" when it does not.
+* New: when WP-Cron is not running on the site — for example with DISABLE_WP_CRON and no server cron job, or on WordPress Playground — a notice at the top of every AI Translator screen says so, with a "Process queue now" button that sends queued translations and collects the finished ones. It works without turning on Manual Check Responses, and shows only when WP-Cron is really not running, not when it is just a moment late.
+
 = 1.1.0 =
 * **New: redesigned admin.** Every AI Translator screen has a new look.
 * **Improvement: newest AI models.** Each model family now offers only its newest model: GPT-6 Luna and Gemini 3.5 Flash Lite here, and in Pro GPT-6.2 Astra, GPT-6.2 Sol, GPT-6.1 Terra, Claude Opus 5.5, Sonnet 5.5 and Haiku 5.5 and Gemini 3.8 Flash. GPT-5.x models (GPT-5.5, GPT-5.4 mini, GPT-5.4 nano) move to GPT-6: nano to GPT-6 Luna, mini to GPT-6.1 Terra, the others to GPT-6.2 Sol. GPT-6 Luna is the new default. If you had an older model selected, it switches automatically to the newest model of the same family.
@@ -334,6 +338,9 @@ The version you have keeps working, but you stop receiving updates until you ren
 * First release.
 
 == Upgrade Notice ==
+
+= 1.1.1 =
+If WP-Cron does not run on your site, AI Translator now tells you so and gives you a "Process queue now" button on every screen. Nothing to do.
 
 = 1.0.1 =
 "Update Translations" on the Pages screen is now "Translate Again" and translates the whole page from scratch, replacing translations you corrected by hand. To translate only new text, use Translate on the Pages list.

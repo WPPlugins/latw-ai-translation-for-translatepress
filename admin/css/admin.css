@@ -753,6 +753,69 @@
     border-top: 1px solid rgba(217, 119, 6, .2);
 }
 
+/* WP-Cron not running: card on top of every plugin screen */
+.latwaitt-cron-banner {
+    display: flex;
+    align-items: flex-start;
+    gap: 14px;
+    margin: 0 0 20px;
+    padding: 16px 20px;
+    background: #FFFBEB;
+    border: 1px solid rgba(217, 119, 6, .3);
+    border-radius: var(--lt-r, 14px);
+}
+.latwaitt-cron-banner > .dashicons {
+    flex: none;
+    width: 22px;
+    height: 22px;
+    margin-top: 1px;
+    font-size: 22px;
+    color: var(--lt-warn, #D97706);
+}
+.latwaitt-cron-banner-body {
+    flex: 1;
+    min-width: 0;
+}
+.latwaitt-ui .wrap .latwaitt-cron-banner p {
+    margin: 0 0 6px;
+    font-size: 13px;
+    color: var(--lt-ink-2);
+}
+.latwaitt-ui .wrap .latwaitt-cron-banner p:last-child {
+    margin-bottom: 0;
+}
+.latwaitt-ui .wrap .latwaitt-cron-banner .latwaitt-cron-banner-title {
+    font-size: 15px;
+    font-weight: 600;
+    color: var(--lt-warn-ink, #A16207);
+}
+.latwaitt-ui .wrap .latwaitt-cron-banner .latwaitt-cron-banner-count {
+    font-weight: 500;
+    color: var(--lt-ink);
+}
+.latwaitt-cron-banner .button {
+    flex: none;
+    align-self: center;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+}
+.latwaitt-cron-banner .button .dashicons {
+    width: 16px;
+    height: 16px;
+    font-size: 16px;
+}
+@media (max-width: 782px) {
+    .latwaitt-cron-banner {
+        flex-wrap: wrap;
+    }
+    .latwaitt-cron-banner .button {
+        width: 100%;
+        justify-content: center;
+    }
+}
+
 /* ========== Dashboard ========== */
 .latwaitt-dashboard-grid {
     display: grid;

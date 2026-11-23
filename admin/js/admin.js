@@ -979,10 +979,12 @@
         // ========================================
         // CHECK RESPONSES (MANUAL CRON)
         // ========================================
-        $('#latwaitt-check-responses-btn').on('click', function(e) {
+        $('.latwaitt-check-responses-btn').on('click', function(e) {
             e.preventDefault();
             var $button = $(this);
             var originalHtml = $button.html();
+            // Keep the width while the label is swapped, so the button does not jump.
+            $button.css('width', $button.outerWidth() + 'px');
             $button.prop('disabled', true);
             $button.html('<span class="dashicons dashicons-update dashicons-update-spin"></span> ' + escapeHtml(latwaittText('checking', 'Checking…')));
 
@@ -1006,6 +1008,7 @@
                 complete: function() {
                     $button.prop('disabled', false);
                     $button.html(originalHtml);
+                    $button.css('width', '');
                 }
             });
         });

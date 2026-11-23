@@ -139,6 +139,63 @@ class LATWAITT_Admin {
      */
     public static function page_header_close() {
         echo '</div></div><hr class="wp-header-end">';
+        self::render_cron_stalled_banner();
+    }
+
+    /**
+     * Whether a screen shows its own "Check Responses" button: the option is
+     * on and the WP-Cron banner (which carries the
+     * same button) is not already on the screen.
+     *
+     * @return bool
+     */
+    public static function show_check_responses_button() {
+        return get_option('latwaitt_manual_check_responses') === 'yes'
+            && !LATWAITT_Response_Checker::is_stalled();
+    }
+
+    /**
+     * Card on top of every plugin screen while WP-Cron is confirmed not to
+     * run (see LATWAITT_Response_Checker::is_stalled()), with a button that
+     * processes the queue by hand — shown whatever the Advanced settings say,
+     * since without it nothing would ever be translated. Typical on WordPress
+     * Playground and on hosts that disable WP-Cron.
+     */
+    public static function render_cron_stalled_banner() {
+        if (!LATWAITT_Response_Checker::is_stalled()) {
+            return;
+        }
+
+        $queue  = LATWAITT()->queue->get_queue_status();
+        $open   = (int) $queue['pending'] + (int) $queue['in_progress'];
+        $health = admin_url('admin.php?page=latwaitt-dashboard#latwaitt-cron-health');
+        ?>
+        <div class="latwaitt-cron-banner" role="status">
+            <span class="dashicons dashicons-clock" aria-hidden="true"></span>
+            <div class="latwaitt-cron-banner-body">
+                <p class="latwaitt-cron-banner-title"><?php esc_html_e('WP-Cron is not running on this site', 'latw-ai-translation-for-translatepress'); ?></p>
+                <p>
+                    <?php esc_html_e('Translations are sent and collected in the background by WP-Cron, which has not run here. Until it does, queued translations will not move on their own — press the button to process the queue now. Press it again later to collect translations that are still in progress.', 'latw-ai-translation-for-translatepress'); ?>
+                    <a href="<?php echo esc_url($health); ?>"><?php esc_html_e('WP-Cron Health', 'latw-ai-translation-for-translatepress'); ?></a>
+                </p>
+                <?php if ($open > 0) : ?>
+                    <p class="latwaitt-cron-banner-count">
+                        <?php
+                        printf(
+                            /* translators: %s: number of translations waiting in the queue */
+                            esc_html(_n('%s translation waiting in the queue.', '%s translations waiting in the queue.', $open, 'latw-ai-translation-for-translatepress')),
+                            esc_html(number_format_i18n($open))
+                        );
+                        ?>
+                    </p>
+                <?php endif; ?>
+            </div>
+            <button type="button" class="button button-primary latwaitt-check-responses-btn">
+                <span class="dashicons dashicons-update" aria-hidden="true"></span>
+                <?php esc_html_e('Process queue now', 'latw-ai-translation-for-translatepress'); ?>
+            </button>
+        </div>
+        <?php
     }
 
     /**

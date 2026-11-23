@@ -129,7 +129,7 @@ $latwaitt_is_pro   = $latwaitt_freemium->is_pro();
 
             <!-- WP Cron Health -->
             <?php if (!$latwaitt_cron_health['needed']) : ?>
-            <div class="latwaitt-card">
+            <div class="latwaitt-card" id="latwaitt-cron-health">
                 <h2><?php esc_html_e('WP-Cron Health', 'latw-ai-translation-for-translatepress'); ?></h2>
                 <p class="latwaitt-status-active">
                     <span class="dashicons dashicons-yes-alt"></span>
@@ -141,23 +141,29 @@ $latwaitt_is_pro   = $latwaitt_freemium->is_pro();
             <?php
             $latwaitt_cron_status_class = array(
                 'ok'      => 'latwaitt-status-active',
+                'waiting' => 'latwaitt-status-free',
                 'warning' => 'latwaitt-status-warning',
                 'error'   => 'latwaitt-status-error',
             );
             $latwaitt_cron_dashicon = array(
                 'ok'      => 'dashicons-yes-alt',
+                'waiting' => 'dashicons-clock',
                 'warning' => 'dashicons-warning',
                 'error'   => 'dashicons-dismiss',
             );
             $latwaitt_cron_s = $latwaitt_cron_health['status'];
             ?>
-            <div class="latwaitt-card latwaitt-card-cron">
+            <div class="latwaitt-card latwaitt-card-cron" id="latwaitt-cron-health">
                 <h2><?php esc_html_e('WP-Cron Health', 'latw-ai-translation-for-translatepress'); ?></h2>
                 <p class="<?php echo esc_attr($latwaitt_cron_status_class[$latwaitt_cron_s]); ?>">
                     <span class="dashicons <?php echo esc_attr($latwaitt_cron_dashicon[$latwaitt_cron_s]); ?>"></span>
                     <?php
                     if ($latwaitt_cron_s === 'ok') {
                         esc_html_e('Cron is working correctly', 'latw-ai-translation-for-translatepress');
+                    } elseif ($latwaitt_cron_s === 'waiting') {
+                        esc_html_e('Waiting for WP-Cron to run', 'latw-ai-translation-for-translatepress');
+                    } elseif ($latwaitt_cron_health['stalled']) {
+                        esc_html_e('WP-Cron is not running on this site', 'latw-ai-translation-for-translatepress');
                     } elseif ($latwaitt_cron_s === 'warning') {
                         esc_html_e('Cron may be restricted on this host', 'latw-ai-translation-for-translatepress');
                     } else {
@@ -215,7 +221,19 @@ $latwaitt_is_pro   = $latwaitt_freemium->is_pro();
                             <?php endif; ?>
                         </dd>
                     </div>
+                    <?php if ($latwaitt_cron_health['last_manual']) : ?>
+                    <div>
+                        <dt><?php esc_html_e('Last manual check', 'latw-ai-translation-for-translatepress'); ?></dt>
+                        <dd>
+                            <?php echo esc_html(human_time_diff($latwaitt_cron_health['last_manual'], time())); ?>
+                            <?php esc_html_e('ago', 'latw-ai-translation-for-translatepress'); ?>
+                        </dd>
+                    </div>
+                    <?php endif; ?>
                 </dl>
+                <?php if ($latwaitt_cron_s === 'waiting') : ?>
+                    <p class="description"><?php esc_html_e('WP-Cron has not run the translation queue recently. It runs when someone visits the site, so this usually clears up within a minute. If it does not, this card will say so.', 'latw-ai-translation-for-translatepress'); ?></p>
+                <?php endif; ?>
 
                 <!-- Server cron setup -->
                 <?php $latwaitt_cli_cmd = 'wp latwaitt run'; ?>
@@ -232,10 +250,19 @@ $latwaitt_is_pro   = $latwaitt_freemium->is_pro();
                     </div>
                 </div>
 
-                <?php if ($latwaitt_cron_s !== 'ok') : ?>
+                <?php if (in_array($latwaitt_cron_s, array('warning', 'error'), true)) : ?>
                     <?php $latwaitt_advanced_url = admin_url('admin.php?page=latwaitt-settings&tab=advanced'); ?>
                     <div class="latwaitt-callout latwaitt-callout-warning">
-                        <?php if ($latwaitt_cron_health['disabled_wp_cron']) : ?>
+                        <?php if ($latwaitt_cron_health['stalled']) : ?>
+                            <p><strong><?php esc_html_e('What this means:', 'latw-ai-translation-for-translatepress'); ?></strong>
+                                <?php if ($latwaitt_cron_health['disabled_wp_cron']) : ?>
+                                    <?php esc_html_e('DISABLE_WP_CRON is set to true in your wp-config.php and no server cron job is running wp-cron.php, so queued translations are not processed on their own.', 'latw-ai-translation-for-translatepress'); ?>
+                                <?php else : ?>
+                                    <?php esc_html_e('The translation queue has been waiting for WP-Cron for a few minutes, but WP-Cron has not run it. Some hosts and sandboxes (such as WordPress Playground) block the request WordPress uses to start WP-Cron.', 'latw-ai-translation-for-translatepress'); ?>
+                                <?php endif; ?>
+                            </p>
+                            <p><?php esc_html_e('Solution: configure a real server cron job to trigger wp-cron.php every minute.', 'latw-ai-translation-for-translatepress'); ?></p>
+                        <?php elseif ($latwaitt_cron_health['disabled_wp_cron']) : ?>
                             <p><strong><?php esc_html_e('What this means:', 'latw-ai-translation-for-translatepress'); ?></strong>
                                 <?php esc_html_e('DISABLE_WP_CRON is set to true in your wp-config.php. This is common on hosts like GoDaddy that restrict WP-Cron. Automatic response checking will not work unless you have a real server cron job running wp-cron.php (e.g. every minute).', 'latw-ai-translation-for-translatepress'); ?>
                             </p>
@@ -249,6 +276,9 @@ $latwaitt_is_pro   = $latwaitt_freemium->is_pro();
                         <?php endif; ?>
                         <p class="latwaitt-callout-foot">
                             <strong><?php esc_html_e('Workaround:', 'latw-ai-translation-for-translatepress'); ?></strong>
+                            <?php if ($latwaitt_cron_health['stalled']) : ?>
+                                <?php esc_html_e('Until then, use the "Process queue now" button at the top of every plugin screen to send queued translations and collect the finished ones.', 'latw-ai-translation-for-translatepress'); ?>
+                            <?php else : ?>
                             <?php
                             printf(
                                 wp_kses(
@@ -259,6 +289,7 @@ $latwaitt_is_pro   = $latwaitt_freemium->is_pro();
                                 esc_url($latwaitt_advanced_url)
                             );
                             ?>
+                            <?php endif; ?>
                         </p>
                     </div>
                 <?php endif; ?>
