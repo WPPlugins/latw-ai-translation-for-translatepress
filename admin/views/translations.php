@@ -409,9 +409,26 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
             <button type="button" class="latwaitt-modal-close" aria-label="<?php esc_attr_e('Close', 'latw-ai-translation-for-translatepress'); ?>">&times;</button>
         </div>
         <div class="latwaitt-modal-body">
-            <p class="description">
-                <?php esc_html_e('Pages that already have a translation. The whole page is translated again from scratch in the languages you pick: every string is replaced, including translations you corrected by hand in the TranslatePress editor. To translate only what is missing, use Translate on the list instead.', 'latw-ai-translation-for-translatepress'); ?>
-            </p>
+            <?php
+            // Read by admin.js and sent as again_scope. The handler treats
+            // anything but 'all' as 'machine', so hand corrections are
+            // replaced only when this says so.
+            ?>
+            <fieldset class="latwaitt-retranslate-scope">
+                <legend class="latwaitt-field-label"><?php esc_html_e('What to replace:', 'latw-ai-translation-for-translatepress'); ?></legend>
+                <div class="latwaitt-retranslate-scope-options">
+                    <label class="latwaitt-choice latwaitt-choice-block">
+                        <input type="radio" name="latwaitt_retranslate_scope" value="machine" checked>
+                        <span class="latwaitt-choice-title"><?php esc_html_e('Machine translations only', 'latw-ai-translation-for-translatepress'); ?></span>
+                        <span class="latwaitt-choice-note"><?php esc_html_e('Translations you corrected by hand in the TranslatePress editor are kept.', 'latw-ai-translation-for-translatepress'); ?></span>
+                    </label>
+                    <label class="latwaitt-choice latwaitt-choice-block">
+                        <input type="radio" name="latwaitt_retranslate_scope" value="all">
+                        <span class="latwaitt-choice-title"><?php esc_html_e('Everything, from scratch', 'latw-ai-translation-for-translatepress'); ?></span>
+                        <span class="latwaitt-choice-note"><?php esc_html_e('Translations you corrected by hand are replaced too. There is no undo.', 'latw-ai-translation-for-translatepress'); ?></span>
+                    </label>
+                </div>
+            </fieldset>
             <div class="latwaitt-modal-step-1">
                 <p><?php esc_html_e('Select a content type:', 'latw-ai-translation-for-translatepress'); ?></p>
                 <div class="latwaitt-field">

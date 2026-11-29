@@ -380,10 +380,13 @@ class LATWAITT_String_Translator {
      * Create the target-language dictionary rows TranslatePress has not
      * created yet for these originals.
      *
+     * Public for LATWAITT_TRP_Service::save_corrections(), which needs a row
+     * to write a correction onto.
+     *
      * @param int[]  $original_ids
      * @param string $lang
      */
-    private static function ensure_dictionary_rows(array $original_ids, $lang) {
+    public static function ensure_dictionary_rows(array $original_ids, $lang) {
         global $wpdb;
 
         $query = LATWAITT_TRP_Service::query();

@@ -234,9 +234,16 @@ class LATWAITT_Queue {
      * @throws Exception
      */
     private function submit_payload_sync($translation_id, $payload, $source_lang, $target_lang, $provider, $log_context = array()) {
+        // Record what the engine is sent, as the Background and Batch paths
+        // do with `_prompt`: a language model gets the whole prompt, a
+        // machine-translation engine just the payload as JSON. Built from the
+        // same scope and context translate_sync() sees below, so it is the
+        // same text. Written before the call, so a failed job keeps it.
+        $request = $provider->build_json_translation_prompt($payload, $source_lang, $target_lang);
+
         LATWAITT_Database::update_translation($translation_id, array(
             'response_submitted_at' => current_time('mysql', true),
-            'request_data'          => wp_json_encode($payload),
+            'request_data'          => $request,
             'model'                 => $provider->get_model(),
             'provider'              => $provider->get_provider_id(),
             'reasoning_effort'      => self::effort_for($provider),

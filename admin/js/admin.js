@@ -259,12 +259,26 @@
         }
 
         /**
-         * "Translate Again" replaces every string of the page, hand
-         * corrections included, so the confirmation says that, for the
-         * modal's single-row action and its "Translate Selected" alike.
+         * Which "Translate Again" the modal is set to: 'machine' replaces
+         * machine translations and keeps hand corrections, 'all' replaces
+         * every string. Sent as again_scope; the handler reads anything but
+         * 'all' as 'machine'.
+         */
+        function retranslateScope() {
+            return $('input[name="latwaitt_retranslate_scope"]:checked').val() === 'all' ? 'all' : 'machine';
+        }
+
+        /**
+         * The confirmation says what "Translate Again" is about to replace —
+         * hand corrections or not — for the modal's single-row action and
+         * its "Translate Selected" alike.
          */
         function confirmTranslateAgain(count, $button) {
-            return latwaittAsk(latwaittText('againConfirm', 'Translate %d page(s) again from scratch? Every string of the page is replaced in the selected languages, including translations you corrected by hand.').replace('%d', count), $button);
+            var text = retranslateScope() === 'all'
+                ? latwaittText('againConfirm', 'Translate %d page(s) again from scratch? Every string of the page is replaced in the selected languages, including translations you corrected by hand.')
+                : latwaittText('againConfirmMachine', 'Translate %d page(s) again? Every machine translation of the page is replaced in the selected languages. Translations you corrected by hand are kept.');
+
+            return latwaittAsk(text.replace('%d', count), $button);
         }
 
         /**
@@ -385,7 +399,7 @@
         /**
          * Queue translations via AJAX
          */
-        function queueTranslations(postIds, targetLanguages, $button, forceFull) {
+        function queueTranslations(postIds, targetLanguages, $button, forceFull, againScope) {
             // Disable button
             $button.prop('disabled', true);
             var originalHtml = $button.html();
@@ -400,9 +414,12 @@
                     action: 'latwaitt_queue_translations',
                     post_ids: postIds,
                     target_languages: targetLanguages,
-                    // True only from the Translate Again modal: every string
-                    // of the page is replaced, not only the missing ones.
+                    // True only from the Translate Again modal: the page's
+                    // existing translations are replaced, not only the
+                    // missing ones filled in — hand corrections too only
+                    // with again_scope 'all'.
                     force_full: forceFull ? 1 : 0,
+                    again_scope: forceFull ? againScope : '',
                     _wpnonce: latwaittAdmin.nonce
                 },
                 success: function(response) {
@@ -458,6 +475,8 @@
             $latwaittRetranslateStep1.show();
             $latwaittRetranslateStep2.hide();
             $('#latwaitt-retranslate-post-type').val('');
+            // Every opening starts from the choice that keeps hand corrections.
+            $('input[name="latwaitt_retranslate_scope"][value="machine"]').prop('checked', true);
         });
 
         // Close modal
@@ -678,14 +697,16 @@
                 return;
             }
 
+            var scope = retranslateScope();
+
             confirmTranslateAgain(1, $button).then(function(ok) {
                 if (ok) {
-                    queueRetranslation(id, selectedLangs, $button);
+                    queueRetranslation(id, selectedLangs, $button, scope);
                 }
             });
         });
 
-        function queueRetranslation(id, targetLanguages, $button) {
+        function queueRetranslation(id, targetLanguages, $button, againScope) {
             var originalHtml = $button.html();
             $button.prop('disabled', true).text(latwaittText('queueing', 'Queueing…'));
 
@@ -696,8 +717,10 @@
                     action: 'latwaitt_queue_translations',
                     post_ids: [id],
                     target_languages: targetLanguages,
-                    // Translate Again: every string of the page is replaced.
+                    // Translate Again: machine translations are replaced, and
+                    // hand corrections too with again_scope 'all'.
                     force_full: 1,
+                    again_scope: againScope,
                     _wpnonce: latwaittAdmin.nonce
                 },
                 success: function(response) {
@@ -753,9 +776,11 @@
                 return;
             }
 
+            var scope = retranslateScope();
+
             confirmTranslateAgain(ids.length, $button).then(function(ok) {
                 if (ok) {
-                    queueTranslations(ids, allSelectedLangs, $button, true);
+                    queueTranslations(ids, allSelectedLangs, $button, true, scope);
                 }
             });
         });

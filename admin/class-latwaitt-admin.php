@@ -426,6 +426,8 @@ class LATWAITT_Admin {
                 // The Translate Again modal, whose table admin.js builds.
                 /* translators: %d: number of pages about to be translated again */
                 'againConfirm'      => __('Translate %d page(s) again from scratch? Every string of the page is replaced in the selected languages, including translations you corrected by hand.', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of pages about to be translated again, keeping hand corrections */
+                'againConfirmMachine' => __('Translate %d page(s) again? Every machine translation of the page is replaced in the selected languages. Translations you corrected by hand are kept.', 'latw-ai-translation-for-translatepress'),
                 'searchPages'       => __('Search pages…', 'latw-ai-translation-for-translatepress'),
                 'noSearchMatch'     => __('No pages found matching your search.', 'latw-ai-translation-for-translatepress'),
                 'noTranslatedPages' => __('No page of this type has a translation yet.', 'latw-ai-translation-for-translatepress'),
@@ -660,9 +662,9 @@ class LATWAITT_Admin {
      * Posts of one post type that have a translation in at least one
      * language, for the "Translate Again" picker.
      *
-     * As in the Polylang and WPML builds, a post queued from here is
-     * translated again from scratch (force_full): every string of the page
-     * is replaced in the languages picked, hand corrections included. Each
+     * A post queued from here is translated again (force_full) in the
+     * languages picked: its machine translations are replaced, and with
+     * again_scope 'all' its hand corrections too. Each
      * post offers the languages it has a translation in
      * (`translated_languages`); `outdated_languages` and `untranslated` stay
      * in the payload for the `latwaitt:retranslate-row` seam.
