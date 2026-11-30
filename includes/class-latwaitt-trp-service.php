@@ -98,6 +98,30 @@ class LATWAITT_TRP_Service {
     const CONTEXT_LIMIT = 60;
 
     /**
+     * Post meta key recording the hash of a WooCommerce product's post_excerpt
+     * at the time TranslatePress last processed its page with our
+     * <trp-post-container> wrapper active.
+     */
+    const META_EXCERPT_SEEN = '_latwaitt_excerpt_seen';
+
+    /**
+     * How many already-known products one request may re-open to link a new
+     * or changed short description (see self::ensure_post_seen()). Each one
+     * is a full page render over HTTP, and a bulk Translate on the Pages
+     * screen dispatches every selected product in one AJAX request; the rest
+     * are refreshed by the next dispatch. Never-seen pages are not counted:
+     * without a fetch they have nothing to send at all.
+     */
+    const EXCERPT_REFRESH_LIMIT = 5;
+
+    /**
+     * Short-description refreshes made by this request.
+     *
+     * @var int
+     */
+    private static $excerpt_refreshes = 0;
+
+    /**
      * Whether the last dispatch_page_translation() call found nothing left to
      * translate and queued nothing. Read by callers to tell "up to date" apart
      * from a failure; mirrors PLL_Service::$last_up_to_date.
@@ -105,6 +129,369 @@ class LATWAITT_TRP_Service {
      * @var bool
      */
     public static $last_up_to_date = false;
+
+    /**
+     * Per-call stack tracking whether each woocommerce_short_description filter
+     * invocation received the queried product's post_excerpt (as opposed to an
+     * unrelated string passed through wc_format_content()).
+     *
+     * @var bool[]
+     */
+    private static $short_desc_match_stack = array();
+
+    /**
+     * Product whose short description was wrapped on this request, waiting for
+     * TranslatePress's trp_translateable_information action so we can clear its
+     * 24-hour original-meta throttle when the excerpt is new or changed.
+     *
+     * @var array{post_id:int,hash:string}|null
+     */
+    private static $wrapped_excerpt_post = null;
+
+    /**
+     * Register frontend hooks that help TranslatePress associate WooCommerce
+     * product short descriptions (post_excerpt) with their parent post id.
+     *
+     * TranslatePress only wraps `the_title` and `the_content` in
+     * `<trp-post-container data-trp-post-id='...'>`, so strings inside a
+     * product's short description never get a `post_parent_id` row in
+     * `{prefix}trp_original_meta` and are missed by background page jobs.
+     */
+    public static function register_hooks() {
+        // Capture raw input before WooCommerce's formatting filters (8..9999999)
+        // and wrap after wc_format_product_short_description() (9999999).
+        add_filter('woocommerce_short_description', array(__CLASS__, 'capture_short_description_input'), -1000);
+        add_filter('woocommerce_short_description', array(__CLASS__, 'wrap_short_description'), 10000000);
+
+        // wc_format_content() delegates to woocommerce_short_description and is
+        // used for JSON attributes (e.g. data-product_variations), Store API,
+        // and term descriptions — never allow container tags to escape it.
+        add_filter('woocommerce_format_content', array(__CLASS__, 'strip_post_container'), -1000);
+
+        // WooCommerce Block themes (FSE) render short descriptions through the
+        // product-summary block without calling woocommerce_short_description.
+        add_filter('render_block_woocommerce/product-summary', array(__CLASS__, 'wrap_product_summary_block'), 1000, 3);
+
+        // Themes or block templates that render a product excerpt via core hooks.
+        add_filter('the_excerpt', array(__CLASS__, 'wrap_singular_excerpt'), 1000);
+        add_filter('render_block_core/post-excerpt', array(__CLASS__, 'wrap_post_excerpt_block'), 1000, 3);
+
+        // Runs inside TRP_Translation_Render::translate_page() right before
+        // TranslatePress checks its 24-hour post_parent_id meta transient.
+        add_action('trp_translateable_information', array(__CLASS__, 'on_trp_translateable_information'), 10);
+    }
+
+    /**
+     * Whether this request is a front-end singular WooCommerce product render
+     * in a non-default TranslatePress language where <trp-post-container> tags
+     * are allowed.
+     *
+     * @return int Queried product post id, or 0 when wrapping must not run.
+     */
+    private static function can_wrap_product_post_container() {
+        if (is_admin() || wp_doing_ajax() || is_feed() || (defined('REST_REQUEST') && REST_REQUEST) || doing_action('wp_head')) {
+            return 0;
+        }
+
+        if (!is_singular('product') || !self::is_trp_active()) {
+            return 0;
+        }
+
+        $queried_id = (int) get_queried_object_id();
+        if ($queried_id <= 0) {
+            return 0;
+        }
+
+        global $TRP_LANGUAGE;
+
+        $default = self::get_default_language();
+        if (empty($TRP_LANGUAGE) || $default === '' || $TRP_LANGUAGE === $default) {
+            return 0;
+        }
+
+        if (self::post_containers_disabled()) {
+            return 0;
+        }
+
+        return $queried_id;
+    }
+
+    /**
+     * Whether TranslatePress's advanced setting "Disable post container tags
+     * for post content" is on. We then add none either, so a short
+     * description can never be linked and must not be waited for.
+     *
+     * @return bool
+     */
+    private static function post_containers_disabled() {
+        $trp_advanced = get_option('trp_advanced_settings');
+
+        return is_array($trp_advanced)
+            && isset($trp_advanced['disable_post_container_tags_for_post_content'])
+            && $trp_advanced['disable_post_container_tags_for_post_content'] === 'yes';
+    }
+
+    /**
+     * Record whether a woocommerce_short_description invocation started from
+     * the queried product's post_excerpt.
+     *
+     * @param mixed $content
+     * @return mixed
+     */
+    public static function capture_short_description_input($content) {
+        $matched = false;
+
+        if (is_string($content) && trim($content) !== '') {
+            $queried_id = self::can_wrap_product_post_container();
+
+            if ($queried_id > 0 && is_main_query()) {
+                global $post;
+
+                if ($post instanceof WP_Post && (int) $post->ID === $queried_id) {
+                    $excerpt = trim((string) $post->post_excerpt);
+                    if ($excerpt !== '' && trim($content) === $excerpt) {
+                        $matched = true;
+                    }
+                }
+            }
+        }
+
+        self::$short_desc_match_stack[] = $matched;
+
+        return $content;
+    }
+
+    /**
+     * Wrap the queried WooCommerce product's short description in
+     * <trp-post-container> so TranslatePress records post_parent_id meta for
+     * every translatable string inside it.
+     *
+     * @param mixed $content
+     * @return mixed
+     */
+    public static function wrap_short_description($content) {
+        $matched = !empty(self::$short_desc_match_stack) ? (bool) array_pop(self::$short_desc_match_stack) : false;
+
+        if (!$matched || !is_string($content) || trim($content) === '' || strpos($content, '<trp-post-container') !== false) {
+            return $content;
+        }
+
+        $post_id = self::can_wrap_product_post_container();
+        if ($post_id <= 0) {
+            return $content;
+        }
+
+        return self::wrap_with_trp_container($content, $post_id);
+    }
+
+    /**
+     * Strip <trp-post-container> markers from wc_format_content() output so
+     * callers that embed it in JSON or HTML attributes (such as variable
+     * product variation_description) can never receive container tags.
+     *
+     * @param mixed $content
+     * @return mixed
+     */
+    public static function strip_post_container($content) {
+        if (!is_string($content) || strpos($content, '<trp-post-container') === false) {
+            return $content;
+        }
+
+        $content = (string) preg_replace("/<trp-post-container\s+data-trp-post-id='[0-9]+'>/i", '', $content);
+        $content = (string) preg_replace('/<\/trp-post-container>/i', '', $content);
+
+        return $content;
+    }
+
+    /**
+     * Wrap the WooCommerce Product Summary block (used by FSE / block themes)
+     * when it renders the main queried product.
+     *
+     * @param string   $block_content
+     * @param array    $parsed_block
+     * @param WP_Block $block
+     * @return string
+     */
+    public static function wrap_product_summary_block($block_content, $parsed_block = array(), $block = null) {
+        return self::wrap_product_block_excerpt($block_content, $block);
+    }
+
+    /**
+     * Wrap the core Post Excerpt block when used on a singular product page
+     * for the main queried product.
+     *
+     * @param string   $block_content
+     * @param array    $parsed_block
+     * @param WP_Block $block
+     * @return string
+     */
+    public static function wrap_post_excerpt_block($block_content, $parsed_block = array(), $block = null) {
+        return self::wrap_product_block_excerpt($block_content, $block);
+    }
+
+    /**
+     * Shared block wrapper for product excerpt blocks. Skips secondary loops
+     * (such as Related Products or Product Collection grids) by matching the
+     * block's postId context against the queried product.
+     *
+     * @param mixed         $block_content
+     * @param WP_Block|null $block
+     * @return mixed
+     */
+    private static function wrap_product_block_excerpt($block_content, $block) {
+        if (!is_string($block_content) || trim($block_content) === '' || strpos($block_content, '<trp-post-container') !== false) {
+            return $block_content;
+        }
+
+        $post_id = self::can_wrap_product_post_container();
+        if ($post_id <= 0 || !is_main_query()) {
+            return $block_content;
+        }
+
+        $block_post_id = (is_object($block) && isset($block->context['postId'])) ? (int) $block->context['postId'] : 0;
+        if ($block_post_id > 0) {
+            if ($block_post_id !== $post_id) {
+                return $block_content;
+            }
+        } else {
+            global $post;
+            if (!$post instanceof WP_Post || (int) $post->ID !== $post_id) {
+                return $block_content;
+            }
+        }
+
+        return self::wrap_with_trp_container($block_content, $post_id);
+    }
+
+    /**
+     * Wrap `the_excerpt` on a singular WooCommerce product page when a theme
+     * outputs the short description through WordPress's core excerpt tag.
+     *
+     * @param mixed $content
+     * @return mixed
+     */
+    public static function wrap_singular_excerpt($content) {
+        if (!is_string($content) || trim($content) === '' || strpos($content, '<trp-post-container') !== false) {
+            return $content;
+        }
+
+        $post_id = self::can_wrap_product_post_container();
+        if ($post_id <= 0) {
+            return $content;
+        }
+
+        global $post, $wp_query;
+
+        if (!$post instanceof WP_Post || (int) $post->ID !== $post_id) {
+            return $content;
+        }
+
+        if ((!$wp_query->in_the_loop || !is_main_query()) && apply_filters('trp_wrap_with_post_id_overrule', true, $content, $post_id)) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- TranslatePress core filter.
+            return $content;
+        }
+
+        return self::wrap_with_trp_container($content, $post_id);
+    }
+
+    /**
+     * Wrap HTML with TranslatePress's post container marker and note the
+     * product so on_trp_translateable_information() can flush TranslatePress's
+     * 24-hour meta throttle if this excerpt has not been linked yet.
+     *
+     * @param string $content
+     * @param int    $post_id
+     * @return string
+     */
+    private static function wrap_with_trp_container($content, $post_id) {
+        $post    = get_post($post_id);
+        $excerpt = ($post instanceof WP_Post) ? trim((string) $post->post_excerpt) : '';
+
+        if ($excerpt !== '') {
+            self::$wrapped_excerpt_post = array(
+                'post_id' => (int) $post_id,
+                'hash'    => md5($excerpt),
+            );
+        }
+
+        return "<trp-post-container data-trp-post-id='" . (int) $post_id . "'>" . $content . '</trp-post-container>';
+    }
+
+    /**
+     * Clear TranslatePress's 24-hour post_parent_id meta transient right before
+     * TranslatePress checks it, whenever this request wrapped a product short
+     * description that has not been recorded yet.
+     */
+    public static function on_trp_translateable_information() {
+        if (self::$wrapped_excerpt_post === null) {
+            return;
+        }
+
+        $post_id = (int) self::$wrapped_excerpt_post['post_id'];
+        $hash    = (string) self::$wrapped_excerpt_post['hash'];
+
+        self::$wrapped_excerpt_post = null;
+
+        if ($post_id <= 0 || $hash === '') {
+            return;
+        }
+
+        if ((string) get_post_meta($post_id, self::META_EXCERPT_SEEN, true) === $hash) {
+            return;
+        }
+
+        self::clear_trp_post_meta_transient((string) get_permalink(), (string) get_permalink($post_id));
+        update_post_meta($post_id, self::META_EXCERPT_SEEN, $hash);
+    }
+
+    /**
+     * Delete TranslatePress's per-URL 24-hour throttle transient for writing
+     * post_parent_id meta rows, trying both the given URLs and their trailing
+     * slash variants.
+     *
+     * @param string $url
+     * @param string $fallback_url
+     */
+    private static function clear_trp_post_meta_transient($url, $fallback_url = '') {
+        $candidates = array();
+
+        foreach (array($url, $fallback_url) as $candidate) {
+            $candidate = (string) $candidate;
+            if ($candidate === '') {
+                continue;
+            }
+            $candidates[$candidate]                = true;
+            $candidates[trailingslashit($candidate)]   = true;
+            $candidates[untrailingslashit($candidate)] = true;
+        }
+
+        foreach (array_keys($candidates) as $candidate) {
+            delete_transient('processed_original_string_meta_post_id_for_' . hash('md4', $candidate));
+        }
+    }
+
+    /**
+     * Hash of a WooCommerce product's short description when it has not yet
+     * been collected into TranslatePress's post_parent_id meta, or '' when no
+     * refresh is needed.
+     *
+     * @param WP_Post|null $post
+     * @return string
+     */
+    private static function pending_excerpt_hash($post) {
+        if (!$post instanceof WP_Post || $post->post_type !== 'product' || self::post_containers_disabled()) {
+            return '';
+        }
+
+        $excerpt = trim((string) $post->post_excerpt);
+        if ($excerpt === '') {
+            return '';
+        }
+
+        $hash = md5($excerpt);
+        $seen = (string) get_post_meta($post->ID, self::META_EXCERPT_SEEN, true);
+
+        return $seen === $hash ? '' : $hash;
+    }
 
     /* ------------------------------------------------------------------
      * TranslatePress environment
@@ -1084,17 +1471,35 @@ class LATWAITT_TRP_Service {
      * through TranslatePress's own code, never through ours. Only published
      * posts can be fetched this way.
      *
+     * WooCommerce products with a non-empty short description (`post_excerpt`)
+     * that has not been linked yet (e.g. visited before our short-description
+     * wrapper was active, or whose short description changed) are fetched
+     * again so TranslatePress links their short description strings to
+     * `post_parent_id` — at most self::EXCERPT_REFRESH_LIMIT per request. Only
+     * the fetched request itself records the link (on_trp_translateable_information()),
+     * so a page served from a cache is not mistaken for a linked one.
+     *
      * @param int    $post_id
      * @param string $target_lang
      * @return true|WP_Error
      */
     private static function ensure_post_seen($post_id, $target_lang) {
-        if (self::post_has_strings($post_id)) {
+        $post         = get_post($post_id);
+        $has_strings  = self::post_has_strings($post_id);
+        $excerpt_hash = self::pending_excerpt_hash($post);
+
+        if ($has_strings && $excerpt_hash === '') {
             return true;
         }
 
-        $post = get_post($post_id);
-        $url  = ($post instanceof WP_Post && $post->post_status === 'publish') ? get_permalink($post) : '';
+        if ($has_strings && self::$excerpt_refreshes >= self::EXCERPT_REFRESH_LIMIT) {
+            // The page's other strings are linked; its short description is
+            // picked up by the next dispatch (or the next visitor's render).
+            return true;
+        }
+
+        $permalink = ($post instanceof WP_Post && $post->post_status === 'publish') ? get_permalink($post) : '';
+        $url       = $permalink;
 
         $trp       = self::trp();
         $converter = $trp ? $trp->get_component('url_converter') : null;
@@ -1104,28 +1509,69 @@ class LATWAITT_TRP_Service {
         }
 
         if ($url === '' || !is_object($converter)) {
+            if ($has_strings) {
+                return true;
+            }
+
             return new WP_Error(
                 'page_not_readable',
                 __('This page is not published, so TranslatePress cannot read its text yet. Publish it or open its preview in a translated language, then try again.', 'latw-ai-translation-for-translatepress')
             );
         }
 
+        if ($excerpt_hash !== '') {
+            self::clear_trp_post_meta_transient($url, $permalink);
+            if ($has_strings) {
+                self::$excerpt_refreshes++;
+            }
+        }
+
         $response = wp_remote_get($url, array(
             'timeout'     => 30,
             'redirection' => 3,
             'user-agent'  => 'LATW-TranslatePress-Reader',
+            // Honoured by some page caches only; a cached answer is detected below.
+            'headers'     => array('Cache-Control' => 'no-cache'),
             /** This filter is documented in wp-includes/class-wp-http-streams.php */
             // Deliberately a WordPress core hook (same one core uses for loopback requests), not ours.
             'sslverify'   => apply_filters('https_local_ssl_verify', false), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core filter.
         ));
 
+        $http_code = is_wp_error($response) ? 0 : (int) wp_remote_retrieve_response_code($response);
+        $http_ok   = !is_wp_error($response) && $http_code >= 200 && $http_code < 300;
+
+        $excerpt_still_pending = false;
+        if ($excerpt_hash !== '') {
+            // Never written here: only the fetched request records the link,
+            // in on_trp_translateable_information(), and only when TranslatePress
+            // really rendered the page with our wrapper. A page cache answering
+            // 200 with stored HTML must leave it unrecorded, or neither the next
+            // dispatch nor the next visitor would try again. Drop this process's
+            // cached copy of the meta to read what that request wrote.
+            wp_cache_delete($post_id, 'post_meta');
+            $excerpt_still_pending = self::pending_excerpt_hash($post) !== '';
+        }
+
         if (self::post_has_strings($post_id)) {
+            if ($excerpt_still_pending) {
+                $reason = $http_ok
+                    ? 'TranslatePress did not render the page (served from a page cache?)'
+                    : (is_wp_error($response) ? $response->get_error_message() : sprintf('HTTP %d', $http_code));
+
+                self::log('could not link the product short description', array(
+                    'post_id'     => (int) $post_id,
+                    'target_lang' => $target_lang,
+                    'url'         => $url,
+                    'reason'      => $reason,
+                ), 'warning');
+            }
+
             return true;
         }
 
         $reason = is_wp_error($response)
             ? $response->get_error_message()
-            : sprintf('HTTP %d', (int) wp_remote_retrieve_response_code($response));
+            : sprintf('HTTP %d', $http_code);
 
         self::log('could not read an unseen page', array(
             'post_id'     => (int) $post_id,

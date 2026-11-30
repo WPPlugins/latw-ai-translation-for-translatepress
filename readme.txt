@@ -3,7 +3,7 @@ Contributors: szymon0zawadzki
 Tags: translatepress, ai translation, automatic translation, auto translate, openai
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 1.2.0
+Stable tag: 1.2.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -337,6 +337,9 @@ The version you have keeps working, but you stop receiving updates until you ren
 8. Pick your engine. The free version includes LATW Cloud, OpenAI, Google Gemini, Google Translate and MyMemory. Pro adds Claude, DeepL and your own model.
 
 == Changelog ==
+
+= 1.2.1 =
+* Fix: translating a WooCommerce product from the Pages screen or through LATW Cloud left its short description untranslated; only the title and the main description were sent. The short description is now translated with the rest of the product, and again after you edit it.
 
 = 1.2.0 =
 * **New: Translate Again can keep your hand corrections.** Translate Again on the Pages screen now asks what to replace: only the machine translations — whichever engine made them, including TranslatePress's own — or everything from scratch. Keeping your hand corrections is the default.

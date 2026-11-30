@@ -85,6 +85,7 @@ foreach ($latwaitt_options as $latwaitt_option) {
 
 delete_transient('latwaitt_response_checker_lock');
 delete_transient('latwaitt_local_work_open');
+delete_post_meta_by_key('_latwaitt_excerpt_seen');
 
 // Deactivation clears these too; clearing them here as well means uninstall
 // does not depend on how the plugin was switched off first.
