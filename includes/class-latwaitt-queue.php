@@ -109,16 +109,28 @@ class LATWAITT_Queue {
                 return;
             }
 
-            // Pages and string batches are both lists of short strings to
-            // TranslatePress; the strings instruction fits both.
+            $element_type   = isset($translation['element_type']) ? (string) $translation['element_type'] : 'trp_page_job';
+            $is_page_job    = ($element_type === 'trp_page_job');
+            $scope          = $is_page_job ? 'page_strings' : 'strings';
+            $source_context = array();
+
+            if ($is_page_job) {
+                $post_id = !empty($translation['source_post_id']) ? (int) $translation['source_post_id'] : (int) $translation['post_id'];
+                $want_source_context = LATWAITT_TRP_Service::wants_page_source_context($post_id, $target_lang);
+                $prepared = LATWAITT_TRP_Service::prepare_page_payload($post_id, $payload, $want_source_context);
+                $payload        = $prepared['payload'];
+                $source_context = $prepared['context'];
+            }
+
             $context = LATWAITT_TRP_Service::row_wants_context($translation) ? $carried : array();
 
             try {
                 $this->submit_payload($translation_id, $payload, $source_lang, $target_lang, array(
-                    'fields'  => count($payload),
-                    'dropped' => $queued_count - count($payload),
-                    'context' => count($context),
-                ), 'strings', $context);
+                    'fields'         => count($payload),
+                    'dropped'        => $queued_count - count($payload),
+                    'context'        => count($context),
+                    'source_context' => count($source_context),
+                ), $scope, $context, $source_context);
             } catch (Exception $e) {
                 LATWAITT_TRP_Service::release_locks($lock_owner, false);
                 throw $e;
@@ -145,18 +157,20 @@ class LATWAITT_Queue {
     /**
      * Shared submit + bookkeeping for every job kind.
      *
-     * @param int    $translation_id
-     * @param array  $payload
-     * @param string $source_lang
-     * @param string $target_lang
-     * @param array  $log_context
-     * @param string $scope
-     * @param array  $context     Reused strings shown to the model as reference.
+     * @param int      $translation_id
+     * @param array    $payload
+     * @param string   $source_lang
+     * @param string   $target_lang
+     * @param array    $log_context
+     * @param string   $scope
+     * @param array    $context        Reused strings shown to the model as reference.
+     * @param string[] $source_context Original page paragraphs for split sentences.
      */
-    private function submit_payload($translation_id, $payload, $source_lang, $target_lang, $log_context = array(), $scope = 'post', $context = array()) {
+    private function submit_payload($translation_id, $payload, $source_lang, $target_lang, $log_context = array(), $scope = 'post', $context = array(), $source_context = array()) {
         $provider = LATWAITT_LLM_Factory::create();
         $provider->set_payload_scope($scope);
         $provider->set_payload_context($context);
+        $provider->set_source_context($source_context);
 
         $mode = LATWAITT_LLM_Factory::get_dispatch_mode($provider);
 

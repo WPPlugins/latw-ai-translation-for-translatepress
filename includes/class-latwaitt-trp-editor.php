@@ -278,7 +278,7 @@ class LATWAITT_TRP_Editor {
             wp_send_json_error(array('message' => LATWAITT_LLM_Factory::missing_api_key_message()));
         }
 
-        $provider->set_payload_scope('strings');
+        $provider->set_payload_scope($type === 'gettext' ? 'strings' : 'page_strings');
         $provider->set_sync_timeout(60);
 
         $result = $provider->translate_sync(array('s0' => $original), $source_lang, $target_lang);

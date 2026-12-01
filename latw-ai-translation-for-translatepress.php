@@ -3,7 +3,7 @@
  * Plugin Name: LATW AI Translation for TranslatePress – Automatic Translation with OpenAI & Gemini
  * Plugin URI: https://latw.ai/
  * Description: AI translation for TranslatePress — OpenAI, Gemini, Google Translate and MyMemory for your site's strings, as a TranslatePress engine and as a batch queue.
- * Version: 1.2.1
+ * Version: 1.2.2
  * Author: Szymon Zawadzki
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -17,7 +17,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('LATWAITT_VERSION', '1.2.1');
+define('LATWAITT_VERSION', '1.2.2');
 define('LATWAITT_PLUGIN_FILE', __FILE__);
 define('LATWAITT_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('LATWAITT_PLUGIN_URL', plugin_dir_url(__FILE__));

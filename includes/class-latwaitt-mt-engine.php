@@ -67,7 +67,9 @@ class LATWAITT_MT_Engine extends TRP_Machine_Translator {
             return array();
         }
 
-        $provider->set_payload_scope('strings');
+        // TranslatePress sends strings from the rendered page in DOM order, so
+        // adjacent entries frequently form one sentence split by inline HTML.
+        $provider->set_payload_scope('page_strings');
         $provider->set_sync_timeout(self::REQUEST_TIMEOUT);
 
         // The request-wide deadline TranslatePress keeps in a global, shared

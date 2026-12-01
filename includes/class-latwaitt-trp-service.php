@@ -97,6 +97,15 @@ class LATWAITT_TRP_Service {
      */
     const CONTEXT_LIMIT = 60;
 
+    /** Maximum number of cleaned text blocks scanned from a post for ordering and source context. */
+    const SOURCE_CONTEXT_SCAN_LIMIT = 200;
+
+    /** Maximum number of original paragraphs attached as SOURCE CONTEXT in one prompt. */
+    const SOURCE_CONTEXT_BLOCK_LIMIT = 40;
+
+    /** Maximum total characters of SOURCE CONTEXT paragraphs attached to one prompt. */
+    const SOURCE_CONTEXT_CHAR_LIMIT = 6000;
+
     /**
      * Post meta key recording the hash of a WooCommerce product's post_excerpt
      * at the time TranslatePress last processed its page with our
@@ -1712,6 +1721,13 @@ class LATWAITT_TRP_Service {
             return array();
         }
 
+        // Order page strings in document reading order (post title, short
+        // description, body) so sentence fragments split around inline HTML
+        // sit adjacent to each other instead of being scattered by dictionary
+        // row id. Keys remain the exact dictionary row ids.
+        $prepared       = self::prepare_page_payload($post_id, $source_strings, false);
+        $source_strings = $prepared['payload'];
+
         $origin = in_array($translation_type, array('auto', 'cloud'), true) ? $translation_type : 'on-demand';
         // A job from LATW Cloud was started by a person too, in its panel —
         // the outdated mode is asked about it as such, so
@@ -2332,6 +2348,419 @@ class LATWAITT_TRP_Service {
         }
 
         return $payload;
+    }
+
+    /* ------------------------------------------------------------------
+     * Page reading order and source paragraph context
+     * ------------------------------------------------------------------ */
+
+    /**
+     * Whether a page job should include original full paragraphs as read-only
+     * SOURCE CONTEXT for sentences split across inline HTML tags.
+     *
+     * Core answers false (no extra input tokens). The Pro add-on enables this
+     * when the site chooses it under Settings → Translation.
+     *
+     * @param int    $post_id
+     * @param string $target_lang
+     * @return bool
+     */
+    public static function wants_page_source_context($post_id, $target_lang) {
+        /**
+         * Whether to include full original paragraphs from the page as
+         * read-only context when TranslatePress split sentences across inline
+         * HTML formatting (bold, links, spans).
+         *
+         * @param bool   $enabled
+         * @param int    $post_id
+         * @param string $target_lang
+         */
+        return (bool) apply_filters('latwaitt_page_source_context', false, (int) $post_id, (string) $target_lang);
+    }
+
+    /**
+     * Reorder a page job's payload in document reading order and, when asked,
+     * collect the original full paragraphs that contain split sentence
+     * fragments from the payload.
+     *
+     * Keys and values in the returned payload are never modified — only the
+     * order of entries changes so fragments of the same sentence appear next
+     * to each other instead of scattered by dictionary row id.
+     *
+     * @param int   $post_id
+     * @param array $payload         row id => original string.
+     * @param bool  $collect_context Whether to also build SOURCE CONTEXT paragraphs.
+     * @return array{payload:array,context:string[]}
+     */
+    public static function prepare_page_payload($post_id, array $payload, $collect_context = false) {
+        $post_id = (int) $post_id;
+        if ($post_id <= 0 || empty($payload)) {
+            return array(
+                'payload' => $payload,
+                'context' => array(),
+            );
+        }
+
+        $blocks = self::get_post_source_blocks($post_id);
+        if (empty($blocks)) {
+            return array(
+                'payload' => $payload,
+                'context' => array(),
+            );
+        }
+
+        return self::prepare_page_payload_from_blocks($payload, $blocks, (bool) $collect_context);
+    }
+
+    /**
+     * Extract clean plain-text blocks in reading order from a post's title,
+     * excerpt (WooCommerce short description) and content.
+     *
+     * @param int $post_id
+     * @return string[]
+     */
+    public static function get_post_source_blocks($post_id) {
+        $post = get_post((int) $post_id);
+        if (!$post instanceof WP_Post) {
+            return array();
+        }
+
+        $sources = array();
+        foreach (array($post->post_title, $post->post_excerpt, $post->post_content) as $raw) {
+            $raw = (string) $raw;
+            if (trim($raw) !== '') {
+                $sources[] = $raw;
+            }
+        }
+
+        /**
+         * Raw HTML/text fields used to determine reading order and optional
+         * paragraph context for a page job.
+         *
+         * Extensions or themes can append custom fields (such as ACF fields or
+         * extra WooCommerce product tabs) in reading order.
+         *
+         * @param string[] $sources
+         * @param int      $post_id
+         */
+        $sources = apply_filters('latwaitt_page_source_context_sources', $sources, (int) $post_id);
+
+        return is_array($sources) ? self::extract_source_blocks($sources) : array();
+    }
+
+    /**
+     * Turn raw HTML/text sections into cleaned plain-text blocks (one entry
+     * per paragraph, heading, list item or table cell), preserving reading
+     * order and stripping inline markup without joining separate blocks.
+     *
+     * @param string[] $sources
+     * @return string[]
+     */
+    public static function extract_source_blocks(array $sources) {
+        $blocks = array();
+        $seen   = array();
+
+        foreach ($sources as $raw) {
+            if (!is_scalar($raw)) {
+                continue;
+            }
+
+            $text = (string) $raw;
+            if (trim($text) === '') {
+                continue;
+            }
+
+            // Drop script/style bodies and HTML/Gutenberg comments.
+            $text = (string) preg_replace('/<(script|style)\b[^>]*>.*?<\/\1>/is', "\n", $text);
+            $text = (string) preg_replace('/<!--.*?-->/s', "\n", $text);
+
+            // Drop WordPress shortcode wrappers with attributes and closing
+            // shortcode tags while keeping inner prose and plain bracketed
+            // text such as [kg] or [165 mm].
+            $text = (string) preg_replace('/\[\/[a-zA-Z][a-zA-Z0-9_-]*\]/', "\n", $text);
+            $text = (string) preg_replace('/\[[a-zA-Z][a-zA-Z0-9_-]*\s+[^\]]*\]/', "\n", $text);
+
+            // Keep <br> inside the same paragraph so fragments around a line
+            // break stay in one block; break on block-level elements so
+            // adjacent paragraphs, list items or table cells stay distinct.
+            $text = (string) preg_replace('/<br\s*\/?>/i', ' ', $text);
+            $text = (string) preg_replace(
+                '/<\/?(?:p|div|li|ul|ol|h[1-6]|tr|td|th|blockquote|section|article|header|footer|aside|dt|dd|figcaption|figure|pre|hr|table|thead|tbody|tfoot)\b[^>]*>/i',
+                "\n\n",
+                $text
+            );
+
+            // Strip inline tags (<strong>, <a>, <span>, …) without inserting
+            // artificial spaces inside hyphenated words like <b>A</b>-Klasse.
+            $text = strip_tags($text);
+            $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+            $text = str_replace("\xC2\xA0", ' ', $text);
+
+            $lines = preg_split('/\r?\n+/', $text);
+            if (!is_array($lines)) {
+                continue;
+            }
+
+            foreach ($lines as $line) {
+                $clean = trim((string) preg_replace('/[ \t]+/u', ' ', $line));
+                if ($clean === '' || isset($seen[$clean])) {
+                    continue;
+                }
+
+                $seen[$clean] = true;
+                $blocks[]     = $clean;
+
+                if (count($blocks) >= self::SOURCE_CONTEXT_SCAN_LIMIT) {
+                    return $blocks;
+                }
+            }
+        }
+
+        return $blocks;
+    }
+
+    /**
+     * Pure core of prepare_page_payload(): reorder `$payload` against
+     * pre-extracted `$blocks` and optionally select the paragraphs that
+     * contain split fragments.
+     *
+     * @param array    $payload
+     * @param string[] $blocks
+     * @param bool     $collect_context
+     * @return array{payload:array,context:string[]}
+     */
+    public static function prepare_page_payload_from_blocks(array $payload, array $blocks, $collect_context = false) {
+        if (empty($payload) || empty($blocks)) {
+            return array(
+                'payload' => $payload,
+                'context' => array(),
+            );
+        }
+
+        $match_blocks = array();
+        foreach ($blocks as $bi => $block) {
+            $match_blocks[$bi] = self::normalize_for_source_match((string) $block);
+        }
+
+        // First pass: find all boundary-aligned block matches for each payload
+        // string so shared short words (e.g. "sowie") can be grouped with the
+        // paragraph that holds the rest of their sentence.
+        $candidates = array(); // key => list of [block_index, offset, is_fragment, norm_needle]
+        $block_hits = array(); // block_index => count of distinct payload keys matching it
+
+        foreach ($payload as $key => $value) {
+            $needle = self::normalize_for_source_match((string) $value);
+            if ($needle === '') {
+                continue;
+            }
+
+            foreach ($match_blocks as $bi => $haystack) {
+                if ($haystack === '') {
+                    continue;
+                }
+
+                $offset = self::find_fragment_in_block($haystack, $needle);
+                if ($offset === false) {
+                    continue;
+                }
+
+                $candidates[$key][] = array(
+                    'block'       => $bi,
+                    'offset'      => $offset,
+                    'is_fragment' => ($needle !== $haystack),
+                    'needle'      => $needle,
+                );
+                $block_hits[$bi] = isset($block_hits[$bi]) ? $block_hits[$bi] + 1 : 1;
+            }
+        }
+
+        // Assign each matched key to its best block: prefer the block with the
+        // most matching payload strings (so a shared word like "sowie" stays
+        // inside the sentence currently being translated), breaking ties by
+        // earliest appearance in the document.
+        $matched          = array(); // list of [key, block, offset, original_index]
+        $unmatched_keys   = array();
+        $block_fragments  = array(); // block_index => list of normalized fragment needles
+        $original_index   = 0;
+
+        foreach ($payload as $key => $value) {
+            if (empty($candidates[$key])) {
+                $unmatched_keys[] = $key;
+                $original_index++;
+                continue;
+            }
+
+            $best = $candidates[$key][0];
+            $best_hits = isset($block_hits[$best['block']]) ? $block_hits[$best['block']] : 0;
+
+            foreach ($candidates[$key] as $cand) {
+                $hits = isset($block_hits[$cand['block']]) ? $block_hits[$cand['block']] : 0;
+                if (
+                    $hits > $best_hits
+                    || ($hits === $best_hits && ($cand['block'] < $best['block'] || ($cand['block'] === $best['block'] && $cand['offset'] < $best['offset'])))
+                ) {
+                    $best      = $cand;
+                    $best_hits = $hits;
+                }
+            }
+
+            $matched[] = array(
+                'key'    => $key,
+                'block'  => $best['block'],
+                'offset' => $best['offset'],
+                'index'  => $original_index,
+            );
+
+            if ($collect_context && $best['is_fragment']) {
+                $block_fragments[$best['block']][] = $best['needle'];
+            }
+
+            $original_index++;
+        }
+
+        usort($matched, function ($a, $b) {
+            if ($a['block'] !== $b['block']) {
+                return $a['block'] - $b['block'];
+            }
+            if ($a['offset'] !== $b['offset']) {
+                return $a['offset'] - $b['offset'];
+            }
+
+            return $a['index'] - $b['index'];
+        });
+
+        $ordered = array();
+        foreach ($matched as $item) {
+            $k           = $item['key'];
+            $ordered[$k] = $payload[$k];
+        }
+        foreach ($unmatched_keys as $k) {
+            $ordered[$k] = $payload[$k];
+        }
+
+        $context = array();
+        if ($collect_context && !empty($block_fragments)) {
+            ksort($block_fragments, SORT_NUMERIC);
+            $total_chars = 0;
+
+            foreach ($block_fragments as $bi => $fragments) {
+                if (count($context) >= self::SOURCE_CONTEXT_BLOCK_LIMIT) {
+                    break;
+                }
+
+                // Include the paragraph when 2+ fragments from the payload live
+                // inside it, or when even 1 non-trivial fragment (multi-word or
+                // >= 8 chars) is a slice of a longer paragraph (for example
+                // when middle words were already translated on another page).
+                $include = count($fragments) >= 2;
+                if (!$include) {
+                    foreach ($fragments as $frag) {
+                        $frag_len = function_exists('mb_strlen') ? mb_strlen($frag, 'UTF-8') : strlen($frag);
+                        if (strpos($frag, ' ') !== false || $frag_len >= 8) {
+                            $include = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (!$include) {
+                    continue;
+                }
+
+                $paragraph = (string) $blocks[$bi];
+                $para_len  = function_exists('mb_strlen') ? mb_strlen($paragraph, 'UTF-8') : strlen($paragraph);
+                if ($total_chars + $para_len > self::SOURCE_CONTEXT_CHAR_LIMIT) {
+                    continue;
+                }
+
+                $context[]    = $paragraph;
+                $total_chars += $para_len;
+            }
+        }
+
+        return array(
+            'payload' => $ordered,
+            'context' => $context,
+        );
+    }
+
+    /**
+     * Normalize a string or block for matching: strip inline markup, decode
+     * HTML entities, normalize spaces and fold wptexturize quotes/dashes so
+     * frontend TranslatePress strings match raw WP_Post content.
+     *
+     * @param string $text
+     * @return string
+     */
+    private static function normalize_for_source_match($text) {
+        $text = (string) preg_replace('/<br\s*\/?>/i', ' ', $text);
+        $text = strip_tags($text);
+        $text = html_entity_decode($text, ENT_QUOTES | ENT_HTML5, 'UTF-8');
+        $text = str_replace(
+            array("\xC2\xA0", '„', '“', '”', '«', '»', '’', '‘', '‚', '–', '—'),
+            array(' ', '"', '"', '"', '"', '"', "'", "'", "'", '-', '-'),
+            $text
+        );
+        $text = trim((string) preg_replace('/\s+/u', ' ', $text));
+
+        return $text;
+    }
+
+    /**
+     * Find `$needle` inside `$haystack` aligned on word boundaries whenever
+     * `$needle` begins or ends with a letter or digit, so short words like
+     * "in" never match inside "sind".
+     *
+     * @param string $haystack
+     * @param string $needle
+     * @return int|false Byte offset, or false when not found.
+     */
+    private static function find_fragment_in_block($haystack, $needle) {
+        $needle_len = strlen($needle);
+        $hay_len    = strlen($haystack);
+
+        if ($needle_len === 0 || $needle_len > $hay_len) {
+            return false;
+        }
+
+        $check_left  = (bool) preg_match('/^[\p{L}\p{N}]/u', $needle);
+        $check_right = (bool) preg_match('/[\p{L}\p{N}]$/u', $needle);
+        $search_from = 0;
+
+        while (($pos = strpos($haystack, $needle, $search_from)) !== false) {
+            $ok = true;
+
+            if ($check_left && $pos > 0) {
+                $start = $pos - 1;
+                while ($start > 0 && (ord($haystack[$start]) & 0xC0) === 0x80) {
+                    $start--;
+                }
+                $prev_char = substr($haystack, $start, $pos - $start);
+                if (preg_match('/^[\p{L}\p{N}]$/u', $prev_char)) {
+                    $ok = false;
+                }
+            }
+
+            if ($ok && $check_right && ($pos + $needle_len) < $hay_len) {
+                $end      = $pos + $needle_len;
+                $next_end = $end + 1;
+                while ($next_end < $hay_len && (ord($haystack[$next_end]) & 0xC0) === 0x80) {
+                    $next_end++;
+                }
+                $next_char = substr($haystack, $end, $next_end - $end);
+                if (preg_match('/^[\p{L}\p{N}]$/u', $next_char)) {
+                    $ok = false;
+                }
+            }
+
+            if ($ok) {
+                return $pos;
+            }
+
+            $search_from = $pos + 1;
+        }
+
+        return false;
     }
 
     /**

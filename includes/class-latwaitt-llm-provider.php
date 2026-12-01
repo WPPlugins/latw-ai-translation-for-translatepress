@@ -503,13 +503,65 @@ abstract class LATWAITT_LLM_Provider {
     protected $payload_scope = 'post';
 
     /**
-     * @param string $scope One of 'post', 'term', 'strings'.
+     * @param string $scope One of 'post', 'term', 'strings', 'page_strings'.
      * @return $this
      */
     public function set_payload_scope($scope) {
-        $this->payload_scope = in_array($scope, array('post', 'term', 'strings'), true) ? $scope : 'post';
+        $this->payload_scope = in_array($scope, array('post', 'term', 'strings', 'page_strings'), true) ? $scope : 'post';
 
         return $this;
+    }
+
+    /**
+     * Original source paragraphs from the page, shown as read-only context
+     * when inline HTML split continuous sentences across multiple strings.
+     *
+     * Empty unless enabled through `latwaitt_page_source_context` (Pro) and
+     * at least one split paragraph matches the current payload.
+     *
+     * @var string[]
+     */
+    protected $source_context = array();
+
+    /**
+     * @param string[] $paragraphs
+     * @return $this
+     */
+    public function set_source_context($paragraphs) {
+        $clean = array();
+        if (is_array($paragraphs)) {
+            foreach ($paragraphs as $paragraph) {
+                if (is_scalar($paragraph)) {
+                    $text = trim((string) $paragraph);
+                    if ($text !== '') {
+                        $clean[] = $text;
+                    }
+                }
+            }
+        }
+
+        $this->source_context = $clean;
+
+        return $this;
+    }
+
+    /**
+     * The SOURCE CONTEXT section carrying full original paragraphs for pages
+     * whose sentences TranslatePress split across inline HTML tags.
+     *
+     * @return string Empty when the job carries no source paragraphs.
+     */
+    protected function get_source_context_block() {
+        if (empty($this->source_context)) {
+            return '';
+        }
+
+        $json = wp_json_encode(array_values($this->source_context), JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_PRETTY_PRINT);
+
+        return "The SOURCE CONTEXT section below holds the original full paragraphs from this page where inline HTML formatting (such as bold text or links) split continuous sentences across separate keys in the input JSON (some middle fragments may already be translated and therefore absent from the input JSON).\n"
+            . "Use these paragraphs only to understand the full sentence and keep grammar, gender, case and phrasing consistent across fragments. Translate each input key strictly as its own matching fragment — never merge fragments, leave a key empty, or move words across keys. Keep standalone short labels and technical terms natural on their own.\n"
+            . "Your answer must contain ONLY the keys from the input JSON. Never translate, repeat or return anything from SOURCE CONTEXT.\n\n"
+            . "SOURCE CONTEXT — original page paragraphs, for context only. Do NOT translate them and do NOT include them in your answer:\n" . $json;
     }
 
     /**
@@ -583,6 +635,14 @@ abstract class LATWAITT_LLM_Provider {
                 $note = __('The values are taxonomy term names and descriptions. Translate them as short labels, not as prose: keep them as brief as the original, in the same grammatical form, and do not add explanations.', 'latw-ai-translation-for-translatepress');
                 break;
 
+            case 'page_strings':
+                $note = sprintf(
+                    /* translators: %s: examples of placeholder tokens, passed in literally so gettext does not treat them as its own placeholders. */
+                    __('The values are text strings collected from a single web page: headings, paragraphs, product descriptions, buttons and notices. Inline HTML formatting (such as bold text or links) often splits continuous sentences into separate entries, so related or adjacent values may form one continuous sentence when rendered. Keep terminology, tone and grammar consistent across fragments that belong to the same sentence, while translating each key strictly as its own matching fragment — never merge entries, leave a key empty, or move words across keys. Keep standalone short labels and technical terms natural on their own, and keep placeholder tokens such as %s exactly as they are.', 'latw-ai-translation-for-translatepress'),
+                    '%s, %d, {name}'
+                );
+                break;
+
             case 'strings':
                 $note = sprintf(
                     /* translators: %s: examples of placeholder tokens, passed in literally so gettext does not treat them as its own placeholders. */
@@ -599,7 +659,7 @@ abstract class LATWAITT_LLM_Provider {
          * The scope-specific instruction added to the prompt.
          *
          * @param string $note
-         * @param string $scope 'post', 'term' or 'strings'.
+         * @param string $scope 'post', 'term', 'strings' or 'page_strings'.
          */
         return (string) apply_filters('latwaitt_payload_scope_note', $note, $this->payload_scope);
     }
@@ -638,6 +698,11 @@ abstract class LATWAITT_LLM_Provider {
         $scope_note = $this->get_payload_scope_note();
         if ($scope_note !== '') {
             $instruction .= "\n\n" . $scope_note;
+        }
+
+        $source_context_block = $this->get_source_context_block();
+        if ($source_context_block !== '') {
+            $instruction .= "\n\n" . $source_context_block;
         }
 
         $context_block = $this->get_payload_context_block();

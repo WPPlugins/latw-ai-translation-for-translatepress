@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: LATW AI Translation for TranslatePress – Automatic Translation with OpenAI & Gemini 1.2.1\n"
+"Project-Id-Version: LATW AI Translation for TranslatePress – Automatic Translation with OpenAI & Gemini 1.2.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/latw-ai-translation-for-translatepress\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-11-30T11:55:53+00:00\n"
+"POT-Creation-Date: 2026-12-01T09:52:40+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: latw-ai-translation-for-translatepress\n"
@@ -694,7 +694,7 @@ msgstr ""
 
 #. translators: %d: number of strings
 #: admin/views/history.php:99
-#: includes/class-latwaitt-queue.php:655
+#: includes/class-latwaitt-queue.php:669
 #, php-format
 msgid "%d string"
 msgid_plural "%d strings"
@@ -1431,12 +1431,12 @@ msgstr ""
 #: includes/class-latwaitt-ajax-handler.php:181
 #: includes/class-latwaitt-ajax-handler.php:379
 #: includes/class-latwaitt-string-translator.php:849
-#: includes/class-latwaitt-trp-service.php:1633
-#: includes/class-latwaitt-trp-service.php:1795
-#: includes/class-latwaitt-trp-service.php:1820
-#: includes/class-latwaitt-trp-service.php:1931
-#: includes/class-latwaitt-trp-service.php:2657
-#: includes/class-latwaitt-trp-service.php:2912
+#: includes/class-latwaitt-trp-service.php:1642
+#: includes/class-latwaitt-trp-service.php:1811
+#: includes/class-latwaitt-trp-service.php:1836
+#: includes/class-latwaitt-trp-service.php:1947
+#: includes/class-latwaitt-trp-service.php:3086
+#: includes/class-latwaitt-trp-service.php:3341
 msgid "TranslatePress is not active."
 msgstr ""
 
@@ -1613,7 +1613,7 @@ msgid "Content blocked by OpenAI safety filter"
 msgstr ""
 
 #: includes/class-latwaitt-llm-api.php:474
-#: includes/class-latwaitt-llm-provider.php:801
+#: includes/class-latwaitt-llm-provider.php:866
 msgid "Unknown API error"
 msgstr ""
 
@@ -1702,41 +1702,47 @@ msgstr ""
 msgid "This engine has no batch API."
 msgstr ""
 
-#: includes/class-latwaitt-llm-provider.php:583
+#: includes/class-latwaitt-llm-provider.php:635
 msgid "The values are taxonomy term names and descriptions. Translate them as short labels, not as prose: keep them as brief as the original, in the same grammatical form, and do not add explanations."
 msgstr ""
 
 #. translators: %s: examples of placeholder tokens, passed in literally so gettext does not treat them as its own placeholders.
-#: includes/class-latwaitt-llm-provider.php:589
+#: includes/class-latwaitt-llm-provider.php:641
+#, php-format
+msgid "The values are text strings collected from a single web page: headings, paragraphs, product descriptions, buttons and notices. Inline HTML formatting (such as bold text or links) often splits continuous sentences into separate entries, so related or adjacent values may form one continuous sentence when rendered. Keep terminology, tone and grammar consistent across fragments that belong to the same sentence, while translating each key strictly as its own matching fragment — never merge entries, leave a key empty, or move words across keys. Keep standalone short labels and technical terms natural on their own, and keep placeholder tokens such as %s exactly as they are."
+msgstr ""
+
+#. translators: %s: examples of placeholder tokens, passed in literally so gettext does not treat them as its own placeholders.
+#: includes/class-latwaitt-llm-provider.php:649
 #, php-format
 msgid "The values are unrelated interface strings from a website: button labels, menu items, notices. Each one is independent of the others. Keep every translation close to the original in length, because these appear in a fixed layout, and keep placeholder tokens such as %s exactly as they are."
 msgstr ""
 
-#: includes/class-latwaitt-llm-provider.php:595
+#: includes/class-latwaitt-llm-provider.php:655
 msgid "The values are fields of a single web page and belong together. Keep terminology consistent across all of them, and translate the title in the register a page title would use rather than as a sentence."
 msgstr ""
 
-#: includes/class-latwaitt-llm-provider.php:722
+#: includes/class-latwaitt-llm-provider.php:787
 msgid "Could not parse the response from the translation engine."
 msgstr ""
 
-#: includes/class-latwaitt-llm-provider.php:817
+#: includes/class-latwaitt-llm-provider.php:882
 msgid "The translation engine returned an empty response."
 msgstr ""
 
-#: includes/class-latwaitt-llm-provider.php:831
+#: includes/class-latwaitt-llm-provider.php:896
 msgid "The translation engine did not return valid JSON."
 msgstr ""
 
-#: includes/class-latwaitt-mt-engine.php:237
+#: includes/class-latwaitt-mt-engine.php:239
 msgid "Set up an engine in AI Translation → Settings."
 msgstr ""
 
-#: includes/class-latwaitt-mt-engine.php:274
+#: includes/class-latwaitt-mt-engine.php:276
 msgid "Add a second language in TranslatePress → General first."
 msgstr ""
 
-#: includes/class-latwaitt-mt-engine.php:286
+#: includes/class-latwaitt-mt-engine.php:288
 msgid "The engine answered, but without a translation."
 msgstr ""
 
@@ -1796,7 +1802,7 @@ msgstr ""
 msgid "%s returned a mismatched number of translations"
 msgstr ""
 
-#: includes/class-latwaitt-queue.php:373
+#: includes/class-latwaitt-queue.php:387
 msgid "The translation was interrupted before it finished, most likely by the server's time limit for a request. Nothing was saved. Start it again; if it stops again, translate fewer strings at a time or use an engine with a background mode."
 msgstr ""
 
@@ -1958,19 +1964,19 @@ msgid "Write my review"
 msgstr ""
 
 #: includes/class-latwaitt-string-translator.php:853
-#: includes/class-latwaitt-trp-service.php:1801
-#: includes/class-latwaitt-trp-service.php:1827
+#: includes/class-latwaitt-trp-service.php:1817
+#: includes/class-latwaitt-trp-service.php:1843
 msgid "Source and target language must differ."
 msgstr ""
 
 #: includes/class-latwaitt-string-translator.php:858
 #: includes/class-latwaitt-trp-editor.php:383
-#: includes/class-latwaitt-trp-service.php:1869
+#: includes/class-latwaitt-trp-service.php:1885
 msgid "No strings selected."
 msgstr ""
 
 #: includes/class-latwaitt-string-translator.php:915
-#: includes/class-latwaitt-trp-service.php:1848
+#: includes/class-latwaitt-trp-service.php:1864
 msgid "None of the selected strings is still untranslated in this language."
 msgstr ""
 
@@ -2012,7 +2018,7 @@ msgid "The selected strings will be queued for AI translation into the language 
 msgstr ""
 
 #: includes/class-latwaitt-trp-editor.php:272
-#: includes/class-latwaitt-trp-service.php:1647
+#: includes/class-latwaitt-trp-service.php:1656
 msgid "Source and target language are the same."
 msgstr ""
 
@@ -2028,44 +2034,44 @@ msgid_plural "%d strings were queued for AI translation."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-latwaitt-trp-service.php:908
+#: includes/class-latwaitt-trp-service.php:917
 msgid "This site is connected to LATW Cloud, which translates in jobs rather than while a page loads, so automatic translation by this engine is paused. New text stays untranslated until you translate the page from AI Translation → Pages or from LATW Cloud. Disconnect LATW Cloud under AI Translation → Settings to use this engine again."
 msgstr ""
 
-#: includes/class-latwaitt-trp-service.php:1518
+#: includes/class-latwaitt-trp-service.php:1527
 msgid "This page is not published, so TranslatePress cannot read its text yet. Publish it or open its preview in a translated language, then try again."
 msgstr ""
 
 #. translators: %s: why the page could not be fetched, e.g. "HTTP 403"
-#: includes/class-latwaitt-trp-service.php:1587
+#: includes/class-latwaitt-trp-service.php:1596
 #, php-format
 msgid "TranslatePress could not read this page (%s). Open it once on your site in a translated language, then try again."
 msgstr ""
 
-#: includes/class-latwaitt-trp-service.php:1641
+#: includes/class-latwaitt-trp-service.php:1650
 msgid "Post not found."
 msgstr ""
 
 #. translators: %s: language code
-#: includes/class-latwaitt-trp-service.php:1655
+#: includes/class-latwaitt-trp-service.php:1664
 #, php-format
 msgid "Language \"%s\" is not set up in TranslatePress."
 msgstr ""
 
-#: includes/class-latwaitt-trp-service.php:1679
+#: includes/class-latwaitt-trp-service.php:1688
 msgid "This translation was skipped."
 msgstr ""
 
-#: includes/class-latwaitt-trp-service.php:1761
+#: includes/class-latwaitt-trp-service.php:1777
 msgid "Could not add the translation to the queue."
 msgstr ""
 
-#: includes/class-latwaitt-trp-service.php:1890
+#: includes/class-latwaitt-trp-service.php:1906
 msgid "Could not queue the string batch."
 msgstr ""
 
-#: includes/class-latwaitt-trp-service.php:1940
-#: includes/class-latwaitt-trp-service.php:1947
+#: includes/class-latwaitt-trp-service.php:1956
+#: includes/class-latwaitt-trp-service.php:1963
 msgid "TranslatePress tables for this language are not available."
 msgstr ""
 

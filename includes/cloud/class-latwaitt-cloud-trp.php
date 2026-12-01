@@ -549,7 +549,7 @@ class LATWAITT_Cloud_TRP {
             'reference'   => empty($reference) ? null : (object) $reference,
             'note'        => $batch
                 ? 'Interface strings of the site, sent from its String Translation screen. Each one is independent.'
-                : 'The texts of one web page, as TranslatePress collected them from the rendered page: headings, paragraphs, buttons, menu items, image alt texts. Each one is a separate string.',
+                : 'The texts of one web page, as TranslatePress collected them from the rendered page: headings, paragraphs, product descriptions, buttons, menu items, image alt texts. Inline HTML formatting (such as bold text or links) often splits continuous sentences into separate entries, so related values may form one sentence when rendered. Keep terminology and grammar consistent across fragments while translating each key as its own matching fragment.',
             'kind'        => 'document',
         );
     }
