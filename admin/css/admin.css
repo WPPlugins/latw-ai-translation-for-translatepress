@@ -1428,6 +1428,30 @@
 .latwaitt-ui .wrap .latwaitt-filter-bar .button {
     min-height: 36px;
 }
+/* String Translation: options too long for the 200px filter width */
+.latwaitt-ui .wrap .latwaitt-filter-label #latwaitt-filter-placement,
+.latwaitt-ui .wrap #latwaitt-strings-mode {
+    max-width: 340px;
+    min-height: 36px;
+    font-size: 13.5px;
+}
+
+/* String Translation: "select all that match the filters" bar */
+.latwaitt-select-matching {
+    padding: 10px 16px;
+    background: var(--lt-subtle);
+    border-top: 1px solid var(--lt-line);
+    border-bottom: 1px solid var(--lt-line);
+    text-align: center;
+}
+.latwaitt-select-matching p {
+    margin: 0;
+    font-size: 13px;
+}
+.latwaitt-select-matching .button-link {
+    margin-left: 6px;
+    font-weight: 600;
+}
 
 /* Toolbars (WordPress tablenav), laid out with flex rather than floats */
 .latwaitt-ui .wrap .tablenav {

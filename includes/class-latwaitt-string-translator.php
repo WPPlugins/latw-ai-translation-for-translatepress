@@ -22,7 +22,9 @@
  *
  * Reads narrow on status the way TranslatePress defines it: 0 untranslated,
  * 1 machine, 2 corrected by a person, 4 translated by a language file.
- * Nothing here ever writes a row that is not status 0.
+ * Nothing here ever writes a row that is not status 0 — except a Translate
+ * Again job, which carries its width in its translation_type and is written
+ * through LATWAITT_TRP_Service::writable_statuses() like a page's.
  *
  * @package LATW_AI_Translation_For_TranslatePress
  */
@@ -67,6 +69,42 @@ class LATWAITT_String_Translator {
         'machine'        => self::STATUS_MACHINE,
         'human'          => self::STATUS_HUMAN,
     );
+
+    /**
+     * Where a page string appears, as the screen's "Appears in" filter asks.
+     *
+     * TranslatePress links a string to a post only when it renders inside
+     * that post's <trp-post-container> — the title and the content. Text in
+     * a sidebar, a widget, a menu, the header or the footer has no
+     * post_parent_id row in trp_original_meta, so no page job ever carries
+     * it. PLACEMENT_SHARED lists exactly those strings, less the image texts;
+     * PLACEMENT_PAGE the linked ones. PLACEMENT_IMAGES lists the strings that
+     * are an image's alt text, caption, title or description in the Media
+     * Library (LATWAITT_Image_Strings), linked or not: TranslatePress never
+     * links an attribute, so without it an alt text would be filed with the
+     * footer. Gettext strings have no placement.
+     */
+    const PLACEMENT_PAGE   = 'page';
+    const PLACEMENT_SHARED = 'shared';
+    const PLACEMENT_IMAGES = 'images';
+
+    /**
+     * Most strings one "select all that match" request queues. The rest are
+     * left for the next run: what is queued drops out of the selection then.
+     */
+    const BULK_LIMIT = 1000;
+
+    /**
+     * Most strings one queue row carries. A larger selection is split into
+     * several jobs per language, so no single model request grows with it.
+     */
+    const JOB_SIZE = 100;
+
+    /**
+     * Queue statuses a string batch is in flight with: the same ones the
+     * screen shows as queued or translating.
+     */
+    const ACTIVE_QUEUE_STATUSES = array('pending', 'preparing', 'in_progress', 'queued', 'cloud');
 
     private static function logger() {
         return LATWAITT()->logger;
@@ -299,15 +337,23 @@ class LATWAITT_String_Translator {
     }
 
     /**
-     * Untranslated rows in a language for a set of originals, as
+     * Rows a job should carry in a language for a set of originals, as
      * row id => original id.
+     *
+     * Normally the untranslated rows only. Translate Again widens what is
+     * collected exactly as it does for a page
+     * (LATWAITT_TRP_Service::page_statuses()): MODE_AGAIN_MACHINE adds the
+     * machine translations and, like a page job, leaves out a string whose
+     * original carries a hand correction in another row — the save would skip
+     * it, so it is not paid for; MODE_AGAIN takes every row.
      *
      * @param string $type
      * @param int[]  $original_ids
      * @param string $lang
+     * @param string $again_mode '', LATWAITT_TRP_Service::MODE_AGAIN or MODE_AGAIN_MACHINE.
      * @return array<int,int>
      */
-    public static function get_row_map($type, array $original_ids, $lang) {
+    public static function get_row_map($type, array $original_ids, $lang, $again_mode = '') {
         global $wpdb;
 
         $query        = LATWAITT_TRP_Service::query();
@@ -326,18 +372,38 @@ class LATWAITT_String_Translator {
             return array();
         }
 
-        $placeholders = implode(', ', array_fill(0, count($original_ids), '%d'));
-        $block_filter = $type === self::TYPE_REGULAR ? 'AND block_type <> 2' : '';
+        $statuses = LATWAITT_TRP_Service::page_statuses($again_mode);
 
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders and a fixed fragment only
-        $sql = "SELECT id, original_id FROM %i
-                WHERE original_id IN ({$placeholders})
-                  AND status = %d
+        $placeholders        = implode(', ', array_fill(0, count($original_ids), '%d'));
+        $status_placeholders = implode(', ', array_fill(0, count($statuses), '%d'));
+        $block_filter        = $type === self::TYPE_REGULAR ? 'AND d.block_type <> 2' : '';
+
+        // Machine-only Translate Again keeps every hand correction: an
+        // original that has one in some row is not collected at all.
+        $keep_corrections = $type === self::TYPE_REGULAR && $again_mode === LATWAITT_TRP_Service::MODE_AGAIN_MACHINE;
+        $correction_join  = $keep_corrections
+            ? 'LEFT JOIN (SELECT original_id FROM %i WHERE status = %d GROUP BY original_id) h ON h.original_id = d.original_id'
+            : '';
+        $correction_where = $keep_corrections ? 'AND h.original_id IS NULL' : '';
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders and fixed fragments only
+        $sql = "SELECT d.id, d.original_id FROM %i d
+                {$correction_join}
+                WHERE d.original_id IN ({$placeholders})
+                  AND d.status IN ({$status_placeholders})
                   {$block_filter}
-                ORDER BY id ASC";
+                  {$correction_where}
+                ORDER BY d.id ASC";
+
+        $params = array($table);
+        if ($keep_corrections) {
+            $params[] = $table;
+            $params[] = (int) $query->get_constant_human_reviewed();
+        }
+        $params = array_merge($params, $original_ids, $statuses);
 
         // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter -- fixed fragments, values bound through prepare()
-        $rows = $wpdb->get_results($wpdb->prepare($sql, array_merge(array($table), $original_ids, array((int) $query->get_constant_not_translated()))), ARRAY_A);
+        $rows = $wpdb->get_results($wpdb->prepare($sql, $params), ARRAY_A);
 
         $map = array();
         foreach ((array) $rows as $row) {
@@ -509,6 +575,10 @@ class LATWAITT_String_Translator {
      * The first post each regular original was seen on, as a title — the
      * nearest thing a TranslatePress string has to a name.
      *
+     * Every original linked to a post has an entry, its title '' when the
+     * post has none; an original with no entry is not tied to any page
+     * (self::PLACEMENT_SHARED).
+     *
      * @param int[] $original_ids
      * @return array<int,string> original id => post title
      */
@@ -538,10 +608,7 @@ class LATWAITT_String_Translator {
 
         $out = array();
         foreach ((array) $rows as $row) {
-            $title = get_the_title((int) $row['post_id']);
-            if ($title !== '') {
-                $out[(int) $row['original_id']] = $title;
-            }
+            $out[(int) $row['original_id']] = (string) get_the_title((int) $row['post_id']);
         }
 
         return $out;
@@ -559,6 +626,9 @@ class LATWAITT_String_Translator {
      *   @type string   $language     Narrow the status filter to one target
      *                                language; '' applies it to any.
      *   @type string   $search       Matches the original text.
+     *   @type string   $placement    Regular strings only: self::PLACEMENT_PAGE,
+     *                                self::PLACEMENT_SHARED, self::PLACEMENT_IMAGES
+     *                                or '' for all.
      *   @type string[] $target_langs The site's target languages.
      *   @type int      $page
      *   @type int      $per_page
@@ -568,19 +638,7 @@ class LATWAITT_String_Translator {
     public static function get_strings($args = array()) {
         global $wpdb;
 
-        $args = wp_parse_args($args, array(
-            'type'         => self::TYPE_REGULAR,
-            'domain'       => '',
-            'source_lang'  => '',
-            'status'       => '',
-            'language'     => '',
-            'search'       => '',
-            'target_langs' => array(),
-            'page'         => 1,
-            'per_page'     => 20,
-        ));
-
-        $type     = $args['type'] === self::TYPE_GETTEXT ? self::TYPE_GETTEXT : self::TYPE_REGULAR;
+        $args     = self::list_args($args);
         $page     = max(1, (int) $args['page']);
         $per_page = max(1, (int) $args['per_page']);
 
@@ -592,10 +650,164 @@ class LATWAITT_String_Translator {
             'per_page'     => $per_page,
         );
 
+        $list = self::list_query($args);
+        if ($list === null) {
+            return $empty;
+        }
+
+        $type  = $list['type'];
+        $langs = $list['langs'];
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed fragments, values bound below
+        $count_sql = "SELECT COUNT(*) FROM ({$list['inner']}) x WHERE {$list['status_sql']}";
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter -- fixed fragments above, values bound through prepare()
+        $total = (int) $wpdb->get_var($wpdb->prepare($count_sql, $list['params']));
+
+        if ($total === 0) {
+            return $empty;
+        }
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed fragments, values bound below
+        $list_sql = "SELECT * FROM ({$list['inner']}) x WHERE {$list['status_sql']} ORDER BY x.id DESC LIMIT %d OFFSET %d";
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter -- fixed fragments above, values bound through prepare()
+        $rows = (array) $wpdb->get_results($wpdb->prepare($list_sql, array_merge($list['params'], array($per_page, ($page - 1) * $per_page))), ARRAY_A);
+
+        $original_ids = array_map('intval', wp_list_pluck($rows, 'id'));
+        $translations = array();
+        foreach ($langs as $lang) {
+            $translations[$lang] = self::get_translations_for_originals($type, $original_ids, $lang);
+        }
+
+        $titles = $type === self::TYPE_REGULAR ? self::get_post_titles_for_originals($original_ids) : array();
+        $images = $type === self::TYPE_REGULAR ? LATWAITT_Image_Strings::attachment_titles_for_texts(wp_list_pluck($rows, 'original')) : array();
+        $source = self::get_source_language($type);
+
+        $items = array();
+        foreach ($rows as $row) {
+            $original_id = (int) $row['id'];
+            $existing    = array();
+            $completed   = 0;
+
+            foreach ($langs as $lang) {
+                if (!isset($translations[$lang][$original_id])) {
+                    continue;
+                }
+
+                $completed++;
+                $existing[$lang] = array(
+                    'status'     => self::STATUS_COMPLETE,
+                    'trp_status' => (int) $translations[$lang][$original_id]['status'],
+                    'value'      => (string) $translations[$lang][$original_id]['translated'],
+                );
+            }
+
+            $items[] = array(
+                'id'                    => self::make_id($type, $original_id),
+                'type'                  => $type,
+                'original_id'           => $original_id,
+                'language'              => $source,
+                'context'               => $type === self::TYPE_GETTEXT ? (string) $row['domain'] : __('Page content', 'latw-ai-translation-for-translatepress'),
+                'name'                  => $type === self::TYPE_GETTEXT ? self::gettext_context($row['context']) : (isset($titles[$original_id]) ? $titles[$original_id] : ''),
+                // A page string TranslatePress never linked to a post: a
+                // sidebar, a menu, the header, the footer.
+                'shared'                => $type === self::TYPE_REGULAR && !isset($titles[$original_id]),
+                // The Media Library image this is the alt text, caption, title
+                // or description of; '' when it is none.
+                'image'                 => isset($images[trim((string) $row['original'])]) ? $images[trim((string) $row['original'])] : '',
+                'value'                 => (string) $row['original'],
+                'multiline'             => strpos((string) $row['original'], "\n") !== false,
+                'status'                => $completed > 0 ? self::STATUS_COMPLETE : self::STATUS_NOT_TRANSLATED,
+                'existing_translations' => $existing,
+            );
+        }
+
+        self::logger()->debug('String_Translator::get_strings result', array(
+            'type'     => $type,
+            'total'    => $total,
+            'returned' => count($items),
+            'page'     => $page,
+        ));
+
+        return array(
+            'items'        => $items,
+            'total'        => $total,
+            'total_pages'  => (int) ceil($total / $per_page),
+            'current_page' => $page,
+            'per_page'     => $per_page,
+        );
+    }
+
+    /**
+     * Every string id that matches the same filters get_strings() takes,
+     * newest first, for the screen's "select all that match".
+     *
+     * @param array $args  As get_strings(); page and per_page are ignored.
+     * @param int   $limit Most ids returned.
+     * @return string[] Typed ids ('r123' / 'g45').
+     */
+    public static function get_matching_ids($args, $limit) {
+        global $wpdb;
+
+        $list  = self::list_query(self::list_args($args));
+        $limit = max(1, (int) $limit);
+
+        if ($list === null) {
+            return array();
+        }
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed fragments, values bound below
+        $sql = "SELECT x.id FROM ({$list['inner']}) x WHERE {$list['status_sql']} ORDER BY x.id DESC LIMIT %d";
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter -- fixed fragments above, values bound through prepare()
+        $ids = (array) $wpdb->get_col($wpdb->prepare($sql, array_merge($list['params'], array($limit))));
+
+        $type = $list['type'];
+
+        return array_map(function ($id) use ($type) {
+            return self::make_id($type, (int) $id);
+        }, $ids);
+    }
+
+    /**
+     * get_strings() arguments with their defaults.
+     *
+     * @param array $args
+     * @return array
+     */
+    private static function list_args($args) {
+        return wp_parse_args($args, array(
+            'type'         => self::TYPE_REGULAR,
+            'domain'       => '',
+            'source_lang'  => '',
+            'status'       => '',
+            'language'     => '',
+            'search'       => '',
+            'placement'    => '',
+            'target_langs' => array(),
+            'page'         => 1,
+            'per_page'     => 20,
+        ));
+    }
+
+    /**
+     * The filtered list as SQL, shared by get_strings() and
+     * get_matching_ids(): one row per original with its highest status in
+     * each target language (st_0, st_1, …) and the WHERE over those.
+     *
+     * @param array $args From list_args().
+     * @return array{type:string,langs:string[],inner:string,params:array,status_sql:string}|null
+     *         null when there is nothing to list.
+     */
+    private static function list_query(array $args) {
+        global $wpdb;
+
+        $type  = $args['type'] === self::TYPE_GETTEXT ? self::TYPE_GETTEXT : self::TYPE_REGULAR;
         $query = LATWAITT_TRP_Service::query();
 
         if (!self::is_st_active() || !in_array($type, self::get_string_types(), true)) {
-            return $empty;
+            return null;
         }
 
         $langs = self::get_target_languages($type, (array) $args['target_langs']);
@@ -609,7 +821,7 @@ class LATWAITT_String_Translator {
             : $query->get_table_name_for_original_strings();
 
         if (!preg_match('/^[A-Za-z0-9_]+$/', $originals) || !$query->table_exists($originals)) {
-            return $empty;
+            return null;
         }
 
         // One aggregate per language — the highest status any row of the
@@ -651,84 +863,44 @@ class LATWAITT_String_Translator {
             $params[] = '%' . $wpdb->esc_like((string) $args['search']) . '%';
         }
 
-        $status_sql = self::status_condition((string) $args['status'], count($langs));
+        // Linked to a page or not: whether TranslatePress recorded a
+        // post_parent_id for the original (see self::PLACEMENT_SHARED).
+        // trp_original_meta is indexed on original_id.
+        $placement = (string) $args['placement'];
+
+        // An image's text, or (for "shared") not one.
+        if ($type === self::TYPE_REGULAR && in_array($placement, array(self::PLACEMENT_IMAGES, self::PLACEMENT_SHARED), true)) {
+            $image_sql = LATWAITT_Image_Strings::originals_sql();
+
+            if ($image_sql !== null) {
+                $where .= ' AND o.id ' . ($placement === self::PLACEMENT_SHARED ? 'NOT ' : '') . 'IN (' . $image_sql['sql'] . ')';
+                $params = array_merge($params, $image_sql['params']);
+            } elseif ($placement === self::PLACEMENT_IMAGES) {
+                $where .= ' AND 1 = 0';
+            }
+        }
+        if ($type === self::TYPE_REGULAR && in_array($placement, array(self::PLACEMENT_PAGE, self::PLACEMENT_SHARED), true)) {
+            $meta_table = $query->get_table_name_for_original_meta();
+
+            if (preg_match('/^[A-Za-z0-9_]+$/', $meta_table) && $query->table_exists($meta_table)) {
+                $where   .= ' AND ' . ($placement === self::PLACEMENT_SHARED ? 'NOT ' : '') . 'EXISTS (SELECT 1 FROM %i m WHERE m.original_id = o.id AND m.meta_key = %s)';
+                $params[] = $meta_table;
+                $params[] = $query->get_meta_key_for_post_parent_id();
+            } elseif ($placement === self::PLACEMENT_PAGE) {
+                // No meta table: nothing is linked to a page.
+                $where .= ' AND 1 = 0';
+            }
+        }
 
         $select_extra = $type === self::TYPE_GETTEXT ? ', o.domain, o.context' : '';
 
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed fragments, values bound below
-        $inner = "SELECT o.id, o.original{$select_extra}{$columns} FROM %i o {$joins} {$where}";
-
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed fragments, values bound below
-        $count_sql = "SELECT COUNT(*) FROM ({$inner}) x WHERE {$status_sql}";
-
-        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter -- fixed fragments above, values bound through prepare()
-        $total = (int) $wpdb->get_var($wpdb->prepare($count_sql, $params));
-
-        if ($total === 0) {
-            return $empty;
-        }
-
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed fragments, values bound below
-        $list_sql = "SELECT * FROM ({$inner}) x WHERE {$status_sql} ORDER BY x.id DESC LIMIT %d OFFSET %d";
-
-        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter -- fixed fragments above, values bound through prepare()
-        $rows = (array) $wpdb->get_results($wpdb->prepare($list_sql, array_merge($params, array($per_page, ($page - 1) * $per_page))), ARRAY_A);
-
-        $original_ids = array_map('intval', wp_list_pluck($rows, 'id'));
-        $translations = array();
-        foreach ($langs as $lang) {
-            $translations[$lang] = self::get_translations_for_originals($type, $original_ids, $lang);
-        }
-
-        $titles = $type === self::TYPE_REGULAR ? self::get_post_titles_for_originals($original_ids) : array();
-        $source = self::get_source_language($type);
-
-        $items = array();
-        foreach ($rows as $row) {
-            $original_id = (int) $row['id'];
-            $existing    = array();
-            $completed   = 0;
-
-            foreach ($langs as $lang) {
-                if (!isset($translations[$lang][$original_id])) {
-                    continue;
-                }
-
-                $completed++;
-                $existing[$lang] = array(
-                    'status'     => self::STATUS_COMPLETE,
-                    'trp_status' => (int) $translations[$lang][$original_id]['status'],
-                    'value'      => (string) $translations[$lang][$original_id]['translated'],
-                );
-            }
-
-            $items[] = array(
-                'id'                    => self::make_id($type, $original_id),
-                'type'                  => $type,
-                'original_id'           => $original_id,
-                'language'              => $source,
-                'context'               => $type === self::TYPE_GETTEXT ? (string) $row['domain'] : __('Page content', 'latw-ai-translation-for-translatepress'),
-                'name'                  => $type === self::TYPE_GETTEXT ? self::gettext_context($row['context']) : (isset($titles[$original_id]) ? $titles[$original_id] : ''),
-                'value'                 => (string) $row['original'],
-                'multiline'             => strpos((string) $row['original'], "\n") !== false,
-                'status'                => $completed > 0 ? self::STATUS_COMPLETE : self::STATUS_NOT_TRANSLATED,
-                'existing_translations' => $existing,
-            );
-        }
-
-        self::logger()->debug('String_Translator::get_strings result', array(
-            'type'     => $type,
-            'total'    => $total,
-            'returned' => count($items),
-            'page'     => $page,
-        ));
-
         return array(
-            'items'        => $items,
-            'total'        => $total,
-            'total_pages'  => (int) ceil($total / $per_page),
-            'current_page' => $page,
-            'per_page'     => $per_page,
+            'type'       => $type,
+            'langs'      => $langs,
+            // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed fragments, values bound by the caller
+            'inner'      => "SELECT o.id, o.original{$select_extra}{$columns} FROM %i o {$joins} {$where}",
+            'params'     => $params,
+            'status_sql' => self::status_condition((string) $args['status'], count($langs)),
         );
     }
 
@@ -833,24 +1005,39 @@ class LATWAITT_String_Translator {
     }
 
     /**
-     * Queue one batch job per kind for the given strings in one language.
+     * Queue batch jobs per kind for the given strings in one language.
      *
      * The source language comes from the kind of string — the default
      * language for regular strings, the gettext source for gettext — so
      * $source_lang is only checked, never trusted.
      *
+     * A string already in a job for this language (self::get_active_refs())
+     * is left out: the String Translation screen disables its language box,
+     * and this is the server-side half of that gate — "select all that
+     * match" sends no boxes at all. More than self::JOB_SIZE strings of a
+     * kind are split into several jobs, a string's plural forms always
+     * staying together.
+     *
      * @param string[] $string_ids
      * @param string   $source_lang
      * @param string   $target_lang
+     * @param string   $again_mode  '' for the untranslated strings only, or
+     *                              Translate Again: LATWAITT_TRP_Service::MODE_AGAIN_MACHINE
+     *                              (machine translations, hand corrections kept)
+     *                              or MODE_AGAIN (everything).
      * @return int[]|WP_Error Queue row ids.
      */
-    public static function dispatch_string_translation($string_ids, $source_lang, $target_lang) {
+    public static function dispatch_string_translation($string_ids, $source_lang, $target_lang, $again_mode = '') {
         if (!self::is_st_active()) {
             return new WP_Error('trp_missing', __('TranslatePress is not active.', 'latw-ai-translation-for-translatepress'));
         }
 
         if (empty($target_lang)) {
             return new WP_Error('bad_langs', __('Source and target language must differ.', 'latw-ai-translation-for-translatepress'));
+        }
+
+        if (!in_array($again_mode, array('', LATWAITT_TRP_Service::MODE_AGAIN, LATWAITT_TRP_Service::MODE_AGAIN_MACHINE), true)) {
+            $again_mode = '';
         }
 
         $strings = self::get_strings_by_ids($string_ids);
@@ -871,37 +1058,51 @@ class LATWAITT_String_Translator {
 
         $created = array();
         $errors  = array();
+        $busy    = 0;
 
         foreach ($by_type as $type => $original_ids) {
             if ($target_lang === self::get_source_language($type)) {
                 continue;
             }
 
-            $map   = self::get_row_map($type, $original_ids, $target_lang);
-            $hints = array();
+            $active   = self::get_active_refs($type === self::TYPE_GETTEXT ? 'trp_gettext_job' : 'trp_string_job');
+            $map      = self::get_row_map($type, $original_ids, $target_lang, $again_mode);
+            $hints    = array();
+            $grouped  = array();
 
             foreach ($map as $row_id => $original_id) {
+                $ref = self::make_id($type, $original_id);
+
+                if (isset($active[$ref][$target_lang])) {
+                    $busy++;
+                    continue;
+                }
+
                 $entry          = isset($meta[$type][$original_id]) ? $meta[$type][$original_id] : array();
                 $hints[$row_id] = array(
-                    'ref'  => self::make_id($type, $original_id),
+                    'ref'  => $ref,
                     'hint' => trim((isset($entry['context']) ? $entry['context'] : '') . ' / ' . (isset($entry['name']) ? $entry['name'] : ''), ' /'),
                 );
+                $grouped[$original_id][] = $row_id;
             }
 
-            if (empty($map)) {
-                continue;
+            foreach (array_chunk($grouped, self::JOB_SIZE) as $chunk) {
+                $row_ids = array();
+                foreach ($chunk as $original_rows) {
+                    $row_ids = array_merge($row_ids, $original_rows);
+                }
+
+                $result = $type === self::TYPE_GETTEXT
+                    ? LATWAITT_TRP_Service::dispatch_gettext_translation($row_ids, $target_lang, 'on-demand', $hints, $again_mode)
+                    : LATWAITT_TRP_Service::dispatch_string_translation($row_ids, $target_lang, 'on-demand', $hints, $again_mode);
+
+                if (is_wp_error($result)) {
+                    $errors[] = $result;
+                    continue;
+                }
+
+                $created = array_merge($created, $result);
             }
-
-            $result = $type === self::TYPE_GETTEXT
-                ? LATWAITT_TRP_Service::dispatch_gettext_translation(array_keys($map), $target_lang, 'on-demand', $hints)
-                : LATWAITT_TRP_Service::dispatch_string_translation(array_keys($map), $target_lang, 'on-demand', $hints);
-
-            if (is_wp_error($result)) {
-                $errors[] = $result;
-                continue;
-            }
-
-            $created = array_merge($created, $result);
         }
 
         if (!empty($created)) {
@@ -912,7 +1113,59 @@ class LATWAITT_String_Translator {
             return $errors[0];
         }
 
+        if ($busy > 0) {
+            return new WP_Error('empty_batch', __('The selected strings are already queued or being translated in this language.', 'latw-ai-translation-for-translatepress'));
+        }
+
+        if ($again_mode === LATWAITT_TRP_Service::MODE_AGAIN_MACHINE) {
+            return new WP_Error('empty_batch', __('None of the selected strings has a machine translation to replace in this language. Translations corrected by hand are kept.', 'latw-ai-translation-for-translatepress'));
+        }
+
         return new WP_Error('empty_batch', __('None of the selected strings is still untranslated in this language.', 'latw-ai-translation-for-translatepress'));
+    }
+
+    /**
+     * Strings in an unfinished job, as string id => language => queue status.
+     *
+     * Read from the `ref` each queued string carries, so it covers the jobs
+     * this screen (and the add-on's MCP tools, which go through
+     * dispatch_string_translation()) started.
+     *
+     * @param string $element_type 'trp_string_job' or 'trp_gettext_job'.
+     * @return array<string,array<string,string>>
+     */
+    public static function get_active_refs($element_type = 'trp_string_job') {
+        global $wpdb;
+
+        $placeholders = implode(', ', array_fill(0, count(self::ACTIVE_QUEUE_STATUSES), '%s'));
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only
+        $sql = "SELECT source_strings_json, target_lang, status FROM %i
+                WHERE element_type = %s
+                  AND status IN ({$placeholders})";
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- the plugin's own table, values bound through prepare()
+        $rows = $wpdb->get_results($wpdb->prepare($sql, array_merge(
+            array(LATWAITT_Database::get_table_name(), LATWAITT_Queue::is_string_job($element_type) ? $element_type : 'trp_string_job'),
+            self::ACTIVE_QUEUE_STATUSES
+        )), ARRAY_A);
+
+        $out = array();
+        foreach ((array) $rows as $row) {
+            $decoded = empty($row['source_strings_json']) ? null : json_decode((string) $row['source_strings_json'], true);
+            if (!is_array($decoded)) {
+                continue;
+            }
+
+            foreach ($decoded as $descriptor) {
+                if (!is_array($descriptor) || empty($descriptor['ref'])) {
+                    continue;
+                }
+                $out[(string) $descriptor['ref']][(string) $row['target_lang']] = (string) $row['status'];
+            }
+        }
+
+        return $out;
     }
 
     /**

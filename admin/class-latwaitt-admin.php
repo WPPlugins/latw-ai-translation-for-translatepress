@@ -450,6 +450,13 @@ class LATWAITT_Admin {
                 'selectContentType' => __('Select a content type.', 'latw-ai-translation-for-translatepress'),
                 'selectStrings'     => __('Select at least one string.', 'latw-ai-translation-for-translatepress'),
                 'selectStringLangs' => __('Select at least one target language for the chosen strings.', 'latw-ai-translation-for-translatepress'),
+                // The String Translation screen's "what to translate" choice.
+                /* translators: %d: number of strings about to be translated again, hand corrections included */
+                'stringsAgainConfirm'        => __('Translate %d string(s) again from scratch? Every translation they have is replaced in the selected languages, including translations you corrected by hand and, for theme and plugin strings, translations from language files. There is no undo.', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of strings about to be translated again, keeping hand corrections */
+                'stringsAgainConfirmMachine' => __('Translate %d string(s) again? Their machine translations are replaced in the selected languages. Translations you corrected by hand are kept.', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of strings matching the filters, about to be queued */
+                'stringsQueueConfirm'        => __('Translate the missing translations of %d string(s) in the selected languages?', 'latw-ai-translation-for-translatepress'),
                 /* translators: %d: number of pages about to be queued */
                 'queueConfirm'      => __('Queue %d page(s) for translation?', 'latw-ai-translation-for-translatepress'),
                 'queueFailed'       => __('The translation could not be queued.', 'latw-ai-translation-for-translatepress'),
@@ -846,41 +853,8 @@ class LATWAITT_Admin {
      * @param string $element_type 'trp_string_job' or 'trp_gettext_job'.
      */
     public function get_string_queue_status($element_type = 'trp_string_job') {
-        global $wpdb;
-        $table = LATWAITT_Database::get_table_name();
-
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery
-        $rows = $wpdb->get_results(
-            $wpdb->prepare(
-                "SELECT source_strings_json, target_lang, status FROM %i
-                 WHERE element_type = %s
-                   AND status IN ('pending','preparing','in_progress','queued','cloud')",
-                $table,
-                LATWAITT_Queue::is_string_job($element_type) ? $element_type : 'trp_string_job'
-            ),
-            ARRAY_A
-        );
-
-        $out = array();
-        foreach ((array) $rows as $row) {
-            if (empty($row['source_strings_json'])) {
-                continue;
-            }
-
-            $decoded = json_decode($row['source_strings_json'], true);
-            if (!is_array($decoded)) {
-                continue;
-            }
-
-            foreach ($decoded as $descriptor) {
-                if (!is_array($descriptor) || empty($descriptor['ref'])) {
-                    continue;
-                }
-                $out[(string) $descriptor['ref']][$row['target_lang']] = $row['status'];
-            }
-        }
-
-        return $out;
+        // The dispatch skips the same strings, on the server.
+        return LATWAITT_String_Translator::get_active_refs($element_type);
     }
 
     public function render_string_translations() {
@@ -897,6 +871,7 @@ class LATWAITT_Admin {
         $latwaitt_language      = isset($_GET['language']) ? sanitize_text_field(wp_unslash($_GET['language'])) : '';
         $latwaitt_status_filter = isset($_GET['status_filter']) ? sanitize_text_field(wp_unslash($_GET['status_filter'])) : 'untranslated_any';
         $latwaitt_search        = isset($_GET['s']) ? sanitize_text_field(wp_unslash($_GET['s'])) : '';
+        $latwaitt_placement     = isset($_GET['placement']) ? sanitize_key(wp_unslash($_GET['placement'])) : '';
         $latwaitt_paged         = max(1, isset($_GET['paged']) ? absint($_GET['paged']) : 1);
         $latwaitt_per_page_raw  = isset($_GET['per_page']) ? intval(wp_unslash($_GET['per_page'])) : 20;
         $latwaitt_per_page      = in_array($latwaitt_per_page_raw, array(20, 50, 100), true) ? $latwaitt_per_page_raw : 20;
@@ -912,6 +887,11 @@ class LATWAITT_Admin {
         }
 
         $latwaitt_is_gettext        = $latwaitt_string_type === LATWAITT_String_Translator::TYPE_GETTEXT;
+
+        // Page strings only: gettext strings are not tied to pages.
+        if ($latwaitt_is_gettext || !in_array($latwaitt_placement, array(LATWAITT_String_Translator::PLACEMENT_PAGE, LATWAITT_String_Translator::PLACEMENT_SHARED, LATWAITT_String_Translator::PLACEMENT_IMAGES), true)) {
+            $latwaitt_placement = '';
+        }
         $latwaitt_st_active         = LATWAITT_String_Translator::is_st_active();
         $latwaitt_domains           = ($latwaitt_st_active && $latwaitt_is_gettext) ? LATWAITT_String_Translator::get_domains() : array();
         $latwaitt_source_languages  = $latwaitt_st_active ? array(LATWAITT_String_Translator::get_source_language($latwaitt_string_type)) : array();
@@ -937,6 +917,7 @@ class LATWAITT_Admin {
                 'language'     => $latwaitt_language,
                 'status'       => $latwaitt_status_filter,
                 'search'       => $latwaitt_search,
+                'placement'    => $latwaitt_placement,
                 'target_langs' => $latwaitt_target_languages,
                 'page'         => $latwaitt_paged,
                 'per_page'     => $latwaitt_per_page,
@@ -954,6 +935,7 @@ class LATWAITT_Admin {
             'language'      => $latwaitt_language,
             'status_filter' => $latwaitt_status_filter,
             's'             => $latwaitt_search,
+            'placement'     => $latwaitt_placement,
             'paged'         => $latwaitt_paged,
         ), $latwaitt_base_url);
 

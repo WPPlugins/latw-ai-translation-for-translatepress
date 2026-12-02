@@ -1197,7 +1197,9 @@ class LATWAITT_Cloud_TRP {
 
     /**
      * Every string TranslatePress collected on a page, as original id => text,
-     * in the order it holds them. Empty texts are left out.
+     * in the order it holds them, then the strings of the product's short
+     * description and of the page's images
+     * (LATWAITT_TRP_Service::extra_page_originals()). Empty texts are left out.
      *
      * @param int $post_id
      * @return array<int,string>
@@ -1231,7 +1233,9 @@ class LATWAITT_Cloud_TRP {
             }
         }
 
-        return $out;
+        // The short-description and image strings its job carries too
+        // (LATWAITT_TRP_Service::extra_page_originals()).
+        return $out + LATWAITT_TRP_Service::extra_page_originals($post_id);
     }
 
     /**

@@ -3,7 +3,7 @@
  * Plugin Name: LATW AI Translation for TranslatePress – Automatic Translation with OpenAI & Gemini
  * Plugin URI: https://latw.ai/
  * Description: AI translation for TranslatePress — OpenAI, Gemini, Google Translate and MyMemory for your site's strings, as a TranslatePress engine and as a batch queue.
- * Version: 1.2.2
+ * Version: 1.2.3
  * Author: Szymon Zawadzki
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -17,7 +17,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('LATWAITT_VERSION', '1.2.2');
+define('LATWAITT_VERSION', '1.2.3');
 define('LATWAITT_PLUGIN_FILE', __FILE__);
 define('LATWAITT_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('LATWAITT_PLUGIN_URL', plugin_dir_url(__FILE__));
@@ -200,6 +200,8 @@ final class LATW_AI_Translation_For_TranslatePress {
             'class-latwaitt-mt-mymemory',
             'class-latwaitt-llm-factory',
             'class-latwaitt-trp-service',
+            'class-latwaitt-image-strings',
+            'class-latwaitt-short-description-strings',
             'class-latwaitt-string-translator',
             'class-latwaitt-trp-editor',
             'class-latwaitt-queue',
@@ -251,7 +253,6 @@ final class LATW_AI_Translation_For_TranslatePress {
         // String Translation bulk action. Its hooks are TranslatePress's, so
         // it registers harmlessly when TranslatePress is not there.
         $this->trp_editor = new LATWAITT_TRP_Editor();
-        LATWAITT_TRP_Service::register_hooks();
         $this->freemium   = new LATWAITT_Freemium();
 
         if (is_admin()) {

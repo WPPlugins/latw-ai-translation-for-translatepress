@@ -107,30 +107,6 @@ class LATWAITT_TRP_Service {
     const SOURCE_CONTEXT_CHAR_LIMIT = 6000;
 
     /**
-     * Post meta key recording the hash of a WooCommerce product's post_excerpt
-     * at the time TranslatePress last processed its page with our
-     * <trp-post-container> wrapper active.
-     */
-    const META_EXCERPT_SEEN = '_latwaitt_excerpt_seen';
-
-    /**
-     * How many already-known products one request may re-open to link a new
-     * or changed short description (see self::ensure_post_seen()). Each one
-     * is a full page render over HTTP, and a bulk Translate on the Pages
-     * screen dispatches every selected product in one AJAX request; the rest
-     * are refreshed by the next dispatch. Never-seen pages are not counted:
-     * without a fetch they have nothing to send at all.
-     */
-    const EXCERPT_REFRESH_LIMIT = 5;
-
-    /**
-     * Short-description refreshes made by this request.
-     *
-     * @var int
-     */
-    private static $excerpt_refreshes = 0;
-
-    /**
      * Whether the last dispatch_page_translation() call found nothing left to
      * translate and queued nothing. Read by callers to tell "up to date" apart
      * from a failure; mirrors PLL_Service::$last_up_to_date.
@@ -138,369 +114,6 @@ class LATWAITT_TRP_Service {
      * @var bool
      */
     public static $last_up_to_date = false;
-
-    /**
-     * Per-call stack tracking whether each woocommerce_short_description filter
-     * invocation received the queried product's post_excerpt (as opposed to an
-     * unrelated string passed through wc_format_content()).
-     *
-     * @var bool[]
-     */
-    private static $short_desc_match_stack = array();
-
-    /**
-     * Product whose short description was wrapped on this request, waiting for
-     * TranslatePress's trp_translateable_information action so we can clear its
-     * 24-hour original-meta throttle when the excerpt is new or changed.
-     *
-     * @var array{post_id:int,hash:string}|null
-     */
-    private static $wrapped_excerpt_post = null;
-
-    /**
-     * Register frontend hooks that help TranslatePress associate WooCommerce
-     * product short descriptions (post_excerpt) with their parent post id.
-     *
-     * TranslatePress only wraps `the_title` and `the_content` in
-     * `<trp-post-container data-trp-post-id='...'>`, so strings inside a
-     * product's short description never get a `post_parent_id` row in
-     * `{prefix}trp_original_meta` and are missed by background page jobs.
-     */
-    public static function register_hooks() {
-        // Capture raw input before WooCommerce's formatting filters (8..9999999)
-        // and wrap after wc_format_product_short_description() (9999999).
-        add_filter('woocommerce_short_description', array(__CLASS__, 'capture_short_description_input'), -1000);
-        add_filter('woocommerce_short_description', array(__CLASS__, 'wrap_short_description'), 10000000);
-
-        // wc_format_content() delegates to woocommerce_short_description and is
-        // used for JSON attributes (e.g. data-product_variations), Store API,
-        // and term descriptions — never allow container tags to escape it.
-        add_filter('woocommerce_format_content', array(__CLASS__, 'strip_post_container'), -1000);
-
-        // WooCommerce Block themes (FSE) render short descriptions through the
-        // product-summary block without calling woocommerce_short_description.
-        add_filter('render_block_woocommerce/product-summary', array(__CLASS__, 'wrap_product_summary_block'), 1000, 3);
-
-        // Themes or block templates that render a product excerpt via core hooks.
-        add_filter('the_excerpt', array(__CLASS__, 'wrap_singular_excerpt'), 1000);
-        add_filter('render_block_core/post-excerpt', array(__CLASS__, 'wrap_post_excerpt_block'), 1000, 3);
-
-        // Runs inside TRP_Translation_Render::translate_page() right before
-        // TranslatePress checks its 24-hour post_parent_id meta transient.
-        add_action('trp_translateable_information', array(__CLASS__, 'on_trp_translateable_information'), 10);
-    }
-
-    /**
-     * Whether this request is a front-end singular WooCommerce product render
-     * in a non-default TranslatePress language where <trp-post-container> tags
-     * are allowed.
-     *
-     * @return int Queried product post id, or 0 when wrapping must not run.
-     */
-    private static function can_wrap_product_post_container() {
-        if (is_admin() || wp_doing_ajax() || is_feed() || (defined('REST_REQUEST') && REST_REQUEST) || doing_action('wp_head')) {
-            return 0;
-        }
-
-        if (!is_singular('product') || !self::is_trp_active()) {
-            return 0;
-        }
-
-        $queried_id = (int) get_queried_object_id();
-        if ($queried_id <= 0) {
-            return 0;
-        }
-
-        global $TRP_LANGUAGE;
-
-        $default = self::get_default_language();
-        if (empty($TRP_LANGUAGE) || $default === '' || $TRP_LANGUAGE === $default) {
-            return 0;
-        }
-
-        if (self::post_containers_disabled()) {
-            return 0;
-        }
-
-        return $queried_id;
-    }
-
-    /**
-     * Whether TranslatePress's advanced setting "Disable post container tags
-     * for post content" is on. We then add none either, so a short
-     * description can never be linked and must not be waited for.
-     *
-     * @return bool
-     */
-    private static function post_containers_disabled() {
-        $trp_advanced = get_option('trp_advanced_settings');
-
-        return is_array($trp_advanced)
-            && isset($trp_advanced['disable_post_container_tags_for_post_content'])
-            && $trp_advanced['disable_post_container_tags_for_post_content'] === 'yes';
-    }
-
-    /**
-     * Record whether a woocommerce_short_description invocation started from
-     * the queried product's post_excerpt.
-     *
-     * @param mixed $content
-     * @return mixed
-     */
-    public static function capture_short_description_input($content) {
-        $matched = false;
-
-        if (is_string($content) && trim($content) !== '') {
-            $queried_id = self::can_wrap_product_post_container();
-
-            if ($queried_id > 0 && is_main_query()) {
-                global $post;
-
-                if ($post instanceof WP_Post && (int) $post->ID === $queried_id) {
-                    $excerpt = trim((string) $post->post_excerpt);
-                    if ($excerpt !== '' && trim($content) === $excerpt) {
-                        $matched = true;
-                    }
-                }
-            }
-        }
-
-        self::$short_desc_match_stack[] = $matched;
-
-        return $content;
-    }
-
-    /**
-     * Wrap the queried WooCommerce product's short description in
-     * <trp-post-container> so TranslatePress records post_parent_id meta for
-     * every translatable string inside it.
-     *
-     * @param mixed $content
-     * @return mixed
-     */
-    public static function wrap_short_description($content) {
-        $matched = !empty(self::$short_desc_match_stack) ? (bool) array_pop(self::$short_desc_match_stack) : false;
-
-        if (!$matched || !is_string($content) || trim($content) === '' || strpos($content, '<trp-post-container') !== false) {
-            return $content;
-        }
-
-        $post_id = self::can_wrap_product_post_container();
-        if ($post_id <= 0) {
-            return $content;
-        }
-
-        return self::wrap_with_trp_container($content, $post_id);
-    }
-
-    /**
-     * Strip <trp-post-container> markers from wc_format_content() output so
-     * callers that embed it in JSON or HTML attributes (such as variable
-     * product variation_description) can never receive container tags.
-     *
-     * @param mixed $content
-     * @return mixed
-     */
-    public static function strip_post_container($content) {
-        if (!is_string($content) || strpos($content, '<trp-post-container') === false) {
-            return $content;
-        }
-
-        $content = (string) preg_replace("/<trp-post-container\s+data-trp-post-id='[0-9]+'>/i", '', $content);
-        $content = (string) preg_replace('/<\/trp-post-container>/i', '', $content);
-
-        return $content;
-    }
-
-    /**
-     * Wrap the WooCommerce Product Summary block (used by FSE / block themes)
-     * when it renders the main queried product.
-     *
-     * @param string   $block_content
-     * @param array    $parsed_block
-     * @param WP_Block $block
-     * @return string
-     */
-    public static function wrap_product_summary_block($block_content, $parsed_block = array(), $block = null) {
-        return self::wrap_product_block_excerpt($block_content, $block);
-    }
-
-    /**
-     * Wrap the core Post Excerpt block when used on a singular product page
-     * for the main queried product.
-     *
-     * @param string   $block_content
-     * @param array    $parsed_block
-     * @param WP_Block $block
-     * @return string
-     */
-    public static function wrap_post_excerpt_block($block_content, $parsed_block = array(), $block = null) {
-        return self::wrap_product_block_excerpt($block_content, $block);
-    }
-
-    /**
-     * Shared block wrapper for product excerpt blocks. Skips secondary loops
-     * (such as Related Products or Product Collection grids) by matching the
-     * block's postId context against the queried product.
-     *
-     * @param mixed         $block_content
-     * @param WP_Block|null $block
-     * @return mixed
-     */
-    private static function wrap_product_block_excerpt($block_content, $block) {
-        if (!is_string($block_content) || trim($block_content) === '' || strpos($block_content, '<trp-post-container') !== false) {
-            return $block_content;
-        }
-
-        $post_id = self::can_wrap_product_post_container();
-        if ($post_id <= 0 || !is_main_query()) {
-            return $block_content;
-        }
-
-        $block_post_id = (is_object($block) && isset($block->context['postId'])) ? (int) $block->context['postId'] : 0;
-        if ($block_post_id > 0) {
-            if ($block_post_id !== $post_id) {
-                return $block_content;
-            }
-        } else {
-            global $post;
-            if (!$post instanceof WP_Post || (int) $post->ID !== $post_id) {
-                return $block_content;
-            }
-        }
-
-        return self::wrap_with_trp_container($block_content, $post_id);
-    }
-
-    /**
-     * Wrap `the_excerpt` on a singular WooCommerce product page when a theme
-     * outputs the short description through WordPress's core excerpt tag.
-     *
-     * @param mixed $content
-     * @return mixed
-     */
-    public static function wrap_singular_excerpt($content) {
-        if (!is_string($content) || trim($content) === '' || strpos($content, '<trp-post-container') !== false) {
-            return $content;
-        }
-
-        $post_id = self::can_wrap_product_post_container();
-        if ($post_id <= 0) {
-            return $content;
-        }
-
-        global $post, $wp_query;
-
-        if (!$post instanceof WP_Post || (int) $post->ID !== $post_id) {
-            return $content;
-        }
-
-        if ((!$wp_query->in_the_loop || !is_main_query()) && apply_filters('trp_wrap_with_post_id_overrule', true, $content, $post_id)) { // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- TranslatePress core filter.
-            return $content;
-        }
-
-        return self::wrap_with_trp_container($content, $post_id);
-    }
-
-    /**
-     * Wrap HTML with TranslatePress's post container marker and note the
-     * product so on_trp_translateable_information() can flush TranslatePress's
-     * 24-hour meta throttle if this excerpt has not been linked yet.
-     *
-     * @param string $content
-     * @param int    $post_id
-     * @return string
-     */
-    private static function wrap_with_trp_container($content, $post_id) {
-        $post    = get_post($post_id);
-        $excerpt = ($post instanceof WP_Post) ? trim((string) $post->post_excerpt) : '';
-
-        if ($excerpt !== '') {
-            self::$wrapped_excerpt_post = array(
-                'post_id' => (int) $post_id,
-                'hash'    => md5($excerpt),
-            );
-        }
-
-        return "<trp-post-container data-trp-post-id='" . (int) $post_id . "'>" . $content . '</trp-post-container>';
-    }
-
-    /**
-     * Clear TranslatePress's 24-hour post_parent_id meta transient right before
-     * TranslatePress checks it, whenever this request wrapped a product short
-     * description that has not been recorded yet.
-     */
-    public static function on_trp_translateable_information() {
-        if (self::$wrapped_excerpt_post === null) {
-            return;
-        }
-
-        $post_id = (int) self::$wrapped_excerpt_post['post_id'];
-        $hash    = (string) self::$wrapped_excerpt_post['hash'];
-
-        self::$wrapped_excerpt_post = null;
-
-        if ($post_id <= 0 || $hash === '') {
-            return;
-        }
-
-        if ((string) get_post_meta($post_id, self::META_EXCERPT_SEEN, true) === $hash) {
-            return;
-        }
-
-        self::clear_trp_post_meta_transient((string) get_permalink(), (string) get_permalink($post_id));
-        update_post_meta($post_id, self::META_EXCERPT_SEEN, $hash);
-    }
-
-    /**
-     * Delete TranslatePress's per-URL 24-hour throttle transient for writing
-     * post_parent_id meta rows, trying both the given URLs and their trailing
-     * slash variants.
-     *
-     * @param string $url
-     * @param string $fallback_url
-     */
-    private static function clear_trp_post_meta_transient($url, $fallback_url = '') {
-        $candidates = array();
-
-        foreach (array($url, $fallback_url) as $candidate) {
-            $candidate = (string) $candidate;
-            if ($candidate === '') {
-                continue;
-            }
-            $candidates[$candidate]                = true;
-            $candidates[trailingslashit($candidate)]   = true;
-            $candidates[untrailingslashit($candidate)] = true;
-        }
-
-        foreach (array_keys($candidates) as $candidate) {
-            delete_transient('processed_original_string_meta_post_id_for_' . hash('md4', $candidate));
-        }
-    }
-
-    /**
-     * Hash of a WooCommerce product's short description when it has not yet
-     * been collected into TranslatePress's post_parent_id meta, or '' when no
-     * refresh is needed.
-     *
-     * @param WP_Post|null $post
-     * @return string
-     */
-    private static function pending_excerpt_hash($post) {
-        if (!$post instanceof WP_Post || $post->post_type !== 'product' || self::post_containers_disabled()) {
-            return '';
-        }
-
-        $excerpt = trim((string) $post->post_excerpt);
-        if ($excerpt === '') {
-            return '';
-        }
-
-        $hash = md5($excerpt);
-        $seen = (string) get_post_meta($post->ID, self::META_EXCERPT_SEEN, true);
-
-        return $seen === $hash ? '' : $hash;
-    }
 
     /* ------------------------------------------------------------------
      * TranslatePress environment
@@ -988,6 +601,10 @@ class LATWAITT_TRP_Service {
      * rendered in that language, so a page nobody has opened in German yet
      * has originals and no German rows.
      *
+     * The post's short-description and image strings TranslatePress did not
+     * link to it are counted too (self::count_extra_strings()), as its page
+     * job carries them.
+     *
      * @param int[]  $post_ids
      * @param string $target_lang
      * @return array<int,int> post id => count; posts with nothing left are absent.
@@ -1044,6 +661,12 @@ class LATWAITT_TRP_Service {
             $out[(int) $row['post_id']] = (int) $row['untranslated'];
         }
 
+        foreach (self::count_extra_strings($post_ids, $target_lang) as $post_id => $image) {
+            if ($image['untranslated'] > 0) {
+                $out[$post_id] = (isset($out[$post_id]) ? $out[$post_id] : 0) + $image['untranslated'];
+            }
+        }
+
         return $out;
     }
 
@@ -1052,7 +675,8 @@ class LATWAITT_TRP_Service {
      *
      * Together with the untranslated count this tells a page that was never
      * translated from one that was and has had new text added since — the
-     * second is what the Pages screen marks as outdated.
+     * second is what the Pages screen marks as outdated. Short-description
+     * and image strings count as in self::count_untranslated_for_posts().
      *
      * @param int[]  $post_ids
      * @param string $target_lang
@@ -1094,6 +718,182 @@ class LATWAITT_TRP_Service {
         $out = array();
         foreach ((array) $rows as $row) {
             $out[(int) $row['post_id']] = (int) $row['translated'];
+        }
+
+        foreach (self::count_extra_strings($post_ids, $target_lang) as $post_id => $image) {
+            if ($image['translated'] > 0) {
+                $out[$post_id] = (isset($out[$post_id]) ? $out[$post_id] : 0) + $image['translated'];
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Strings of a post that TranslatePress collected but does not link to
+     * it, and that its page job carries all the same: the product's short
+     * description (LATWAITT_Short_Description_Strings), then the texts of
+     * its images (LATWAITT_Image_Strings). Both are found by reading
+     * WordPress and matching TranslatePress's originals exactly; nothing
+     * changes in what TranslatePress collects or renders.
+     *
+     * Some may be linked to the post as well (an image caption inside the
+     * content); callers that count leave those out
+     * (self::unlinked_extra_originals()).
+     *
+     * @param int $post_id
+     * @return array<int,string> original id => text, short description first.
+     */
+    public static function extra_page_originals($post_id) {
+        return LATWAITT_Short_Description_Strings::originals_for_post($post_id)
+            + LATWAITT_Image_Strings::originals_for_post($post_id);
+    }
+
+    /**
+     * Each post's extra originals (self::extra_page_originals()) that
+     * TranslatePress did not link to that post itself, for posts
+     * TranslatePress has collected text from.
+     *
+     * What the per-page counts add on top of TranslatePress's own links: a
+     * string already linked to the post (a caption inside the content, say)
+     * is counted there once and left out here, and a post TranslatePress has
+     * never rendered stays unseen.
+     *
+     * @param int[] $post_ids
+     * @return array<int,int[]> post id => original ids; posts with none are absent.
+     */
+    private static function unlinked_extra_originals(array $post_ids) {
+        global $wpdb;
+
+        $query    = self::query();
+        $post_ids = array_values(array_unique(array_filter(array_map('intval', $post_ids))));
+
+        if (!$query || empty($post_ids)) {
+            return array();
+        }
+
+        $meta_table = $query->get_table_name_for_original_meta();
+        if (!self::valid_table_name($meta_table) || !self::table_exists($meta_table)) {
+            return array();
+        }
+
+        $per_post = array();
+        $all_ids  = array();
+        foreach ($post_ids as $post_id) {
+            $ids = array_keys(self::extra_page_originals($post_id));
+            if (!empty($ids)) {
+                $per_post[$post_id] = $ids;
+                $all_ids            = array_merge($all_ids, $ids);
+            }
+        }
+
+        if (empty($per_post)) {
+            return array();
+        }
+
+        $meta_key = $query->get_meta_key_for_post_parent_id();
+        $posts    = array_map('strval', array_keys($per_post));
+
+        // Posts TranslatePress has collected text from at all.
+        $in = implode(', ', array_fill(0, count($posts), '%s'));
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- placeholders only
+        $seen = (array) $wpdb->get_col($wpdb->prepare(
+            // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only
+            "SELECT DISTINCT meta_value FROM %i WHERE meta_key = %s AND meta_value IN ({$in})",
+            array_merge(array($meta_table, $meta_key), $posts)
+        ));
+        $seen = array_flip(array_map('intval', $seen));
+
+        // Which of the image originals TranslatePress linked to which post.
+        // trp_original_meta is indexed on original_id.
+        $linked  = array();
+        $all_ids = array_values(array_unique($all_ids));
+        foreach (array_chunk($all_ids, 1000) as $chunk) {
+            $in = implode(', ', array_fill(0, count($chunk), '%d'));
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- placeholders only
+            $rows = (array) $wpdb->get_results($wpdb->prepare(
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only
+                "SELECT original_id, meta_value FROM %i WHERE meta_key = %s AND original_id IN ({$in})",
+                array_merge(array($meta_table, $meta_key), $chunk)
+            ), ARRAY_A);
+
+            foreach ($rows as $row) {
+                $linked[(int) $row['meta_value'] . ':' . (int) $row['original_id']] = true;
+            }
+        }
+
+        $out = array();
+        foreach ($per_post as $post_id => $ids) {
+            if (!isset($seen[$post_id])) {
+                continue;
+            }
+
+            $extra = array_values(array_filter($ids, function ($id) use ($linked, $post_id) {
+                return !isset($linked[$post_id . ':' . $id]);
+            }));
+
+            if (!empty($extra)) {
+                $out[$post_id] = $extra;
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * Per post, its short-description and image strings that TranslatePress
+     * did not link to it (self::unlinked_extra_originals()), split into
+     * untranslated and translated by the same rule as the counts above. A
+     * language without a dictionary table yet has every one untranslated.
+     *
+     * Translation status is read fresh on every call, so a count taken right
+     * after a save is right; which texts belong to which post is cached per
+     * request in LATWAITT_Short_Description_Strings and LATWAITT_Image_Strings.
+     *
+     * @param int[]  $post_ids
+     * @param string $target_lang
+     * @return array<int,array{untranslated:int,translated:int}>
+     */
+    private static function count_extra_strings(array $post_ids, $target_lang) {
+        global $wpdb;
+
+        $extra = self::unlinked_extra_originals($post_ids);
+        $out   = array();
+
+        if (empty($extra)) {
+            return $out;
+        }
+
+        $dict       = self::dictionary_table($target_lang);
+        $translated = array();
+
+        if ($dict !== '' && self::table_exists($dict)) {
+            $all_ids = array_values(array_unique(call_user_func_array('array_merge', array_values($extra))));
+
+            foreach (array_chunk($all_ids, 1000) as $chunk) {
+                $in = implode(', ', array_fill(0, count($chunk), '%d'));
+                // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- placeholders only
+                $ids = (array) $wpdb->get_col($wpdb->prepare(
+                    // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only
+                    "SELECT DISTINCT original_id FROM %i WHERE original_id IN ({$in}) AND (status <> %d OR block_type = %d)",
+                    array_merge(array($dict), $chunk, array(self::status_not_translated(), self::block_type_deprecated()))
+                ));
+
+                foreach ($ids as $id) {
+                    $translated[(int) $id] = true;
+                }
+            }
+        }
+
+        foreach ($extra as $post_id => $ids) {
+            $done = count(array_filter($ids, function ($id) use ($translated) {
+                return isset($translated[$id]);
+            }));
+
+            $out[$post_id] = array(
+                'untranslated' => count($ids) - $done,
+                'translated'   => $done,
+            );
         }
 
         return $out;
@@ -1478,37 +1278,20 @@ class LATWAITT_TRP_Service {
      * nobody has opened since the plugin was installed has nothing to send.
      * The request is the one a visitor would make — it writes the strings
      * through TranslatePress's own code, never through ours. Only published
-     * posts can be fetched this way.
-     *
-     * WooCommerce products with a non-empty short description (`post_excerpt`)
-     * that has not been linked yet (e.g. visited before our short-description
-     * wrapper was active, or whose short description changed) are fetched
-     * again so TranslatePress links their short description strings to
-     * `post_parent_id` — at most self::EXCERPT_REFRESH_LIMIT per request. Only
-     * the fetched request itself records the link (on_trp_translateable_information()),
-     * so a page served from a cache is not mistaken for a linked one.
+     * posts can be fetched this way. A page TranslatePress has already read
+     * is never fetched again.
      *
      * @param int    $post_id
      * @param string $target_lang
      * @return true|WP_Error
      */
     private static function ensure_post_seen($post_id, $target_lang) {
-        $post         = get_post($post_id);
-        $has_strings  = self::post_has_strings($post_id);
-        $excerpt_hash = self::pending_excerpt_hash($post);
-
-        if ($has_strings && $excerpt_hash === '') {
+        if (self::post_has_strings($post_id)) {
             return true;
         }
 
-        if ($has_strings && self::$excerpt_refreshes >= self::EXCERPT_REFRESH_LIMIT) {
-            // The page's other strings are linked; its short description is
-            // picked up by the next dispatch (or the next visitor's render).
-            return true;
-        }
-
-        $permalink = ($post instanceof WP_Post && $post->post_status === 'publish') ? get_permalink($post) : '';
-        $url       = $permalink;
+        $post = get_post($post_id);
+        $url  = ($post instanceof WP_Post && $post->post_status === 'publish') ? get_permalink($post) : '';
 
         $trp       = self::trp();
         $converter = $trp ? $trp->get_component('url_converter') : null;
@@ -1518,69 +1301,28 @@ class LATWAITT_TRP_Service {
         }
 
         if ($url === '' || !is_object($converter)) {
-            if ($has_strings) {
-                return true;
-            }
-
             return new WP_Error(
                 'page_not_readable',
                 __('This page is not published, so TranslatePress cannot read its text yet. Publish it or open its preview in a translated language, then try again.', 'latw-ai-translation-for-translatepress')
             );
         }
 
-        if ($excerpt_hash !== '') {
-            self::clear_trp_post_meta_transient($url, $permalink);
-            if ($has_strings) {
-                self::$excerpt_refreshes++;
-            }
-        }
-
         $response = wp_remote_get($url, array(
             'timeout'     => 30,
             'redirection' => 3,
             'user-agent'  => 'LATW-TranslatePress-Reader',
-            // Honoured by some page caches only; a cached answer is detected below.
-            'headers'     => array('Cache-Control' => 'no-cache'),
             /** This filter is documented in wp-includes/class-wp-http-streams.php */
             // Deliberately a WordPress core hook (same one core uses for loopback requests), not ours.
             'sslverify'   => apply_filters('https_local_ssl_verify', false), // phpcs:ignore WordPress.NamingConventions.PrefixAllGlobals.NonPrefixedHooknameFound -- core filter.
         ));
 
-        $http_code = is_wp_error($response) ? 0 : (int) wp_remote_retrieve_response_code($response);
-        $http_ok   = !is_wp_error($response) && $http_code >= 200 && $http_code < 300;
-
-        $excerpt_still_pending = false;
-        if ($excerpt_hash !== '') {
-            // Never written here: only the fetched request records the link,
-            // in on_trp_translateable_information(), and only when TranslatePress
-            // really rendered the page with our wrapper. A page cache answering
-            // 200 with stored HTML must leave it unrecorded, or neither the next
-            // dispatch nor the next visitor would try again. Drop this process's
-            // cached copy of the meta to read what that request wrote.
-            wp_cache_delete($post_id, 'post_meta');
-            $excerpt_still_pending = self::pending_excerpt_hash($post) !== '';
-        }
-
         if (self::post_has_strings($post_id)) {
-            if ($excerpt_still_pending) {
-                $reason = $http_ok
-                    ? 'TranslatePress did not render the page (served from a page cache?)'
-                    : (is_wp_error($response) ? $response->get_error_message() : sprintf('HTTP %d', $http_code));
-
-                self::log('could not link the product short description', array(
-                    'post_id'     => (int) $post_id,
-                    'target_lang' => $target_lang,
-                    'url'         => $url,
-                    'reason'      => $reason,
-                ), 'warning');
-            }
-
             return true;
         }
 
         $reason = is_wp_error($response)
             ? $response->get_error_message()
-            : sprintf('HTTP %d', $http_code);
+            : sprintf('HTTP %d', (int) wp_remote_retrieve_response_code($response));
 
         self::log('could not read an unseen page', array(
             'post_id'     => (int) $post_id,
@@ -1804,9 +1546,15 @@ class LATWAITT_TRP_Service {
      * @param string $translation_type 'on-demand' or 'auto'.
      * @param array  $hints            Optional row id => ['ref' => ..., 'hint' => ...]
      *                                 carried into the job for the admin screens.
+     * @param string $again_mode       '' for untranslated rows only, or which
+     *                                 Translate Again: self::MODE_AGAIN_MACHINE
+     *                                 or self::MODE_AGAIN. Carried as the
+     *                                 suffix of the job's translation_type,
+     *                                 which is what writable_statuses() reads
+     *                                 when the answer is saved.
      * @return int[]|WP_Error
      */
-    public static function dispatch_string_translation(array $row_ids, $target_lang, $translation_type = 'on-demand', array $hints = array()) {
+    public static function dispatch_string_translation(array $row_ids, $target_lang, $translation_type = 'on-demand', array $hints = array(), $again_mode = '') {
         if (!self::is_trp_active()) {
             return new WP_Error('trp_missing', __('TranslatePress is not active.', 'latw-ai-translation-for-translatepress'));
         }
@@ -1817,9 +1565,10 @@ class LATWAITT_TRP_Service {
             return new WP_Error('bad_langs', __('Source and target language must differ.', 'latw-ai-translation-for-translatepress'));
         }
 
-        $rows = self::get_dictionary_rows($target_lang, $row_ids, array(0));
+        $again_mode = self::valid_again_mode($again_mode);
+        $rows       = self::get_dictionary_rows($target_lang, $row_ids, self::page_statuses($again_mode));
 
-        return self::enqueue_string_rows($rows, 'trp_string_job', self::get_default_language(), $target_lang, $translation_type, $hints);
+        return self::enqueue_string_rows($rows, 'trp_string_job', self::get_default_language(), $target_lang, $translation_type, $hints, $again_mode);
     }
 
     /**
@@ -1829,9 +1578,12 @@ class LATWAITT_TRP_Service {
      * @param string $target_lang
      * @param string $translation_type
      * @param array  $hints
+     * @param string $again_mode       As dispatch_string_translation(). Only
+     *                                 self::MODE_AGAIN reads (and replaces) a
+     *                                 language-file translation (4).
      * @return int[]|WP_Error
      */
-    public static function dispatch_gettext_translation(array $row_ids, $target_lang, $translation_type = 'on-demand', array $hints = array()) {
+    public static function dispatch_gettext_translation(array $row_ids, $target_lang, $translation_type = 'on-demand', array $hints = array(), $again_mode = '') {
         if (!self::is_trp_active()) {
             return new WP_Error('trp_missing', __('TranslatePress is not active.', 'latw-ai-translation-for-translatepress'));
         }
@@ -1843,9 +1595,10 @@ class LATWAITT_TRP_Service {
             return new WP_Error('bad_langs', __('Source and target language must differ.', 'latw-ai-translation-for-translatepress'));
         }
 
-        $rows = self::get_gettext_rows($target_lang, $row_ids, array(0));
+        $again_mode = self::valid_again_mode($again_mode);
+        $rows       = self::get_gettext_rows($target_lang, $row_ids, self::page_statuses($again_mode), $again_mode === self::MODE_AGAIN);
 
-        return self::enqueue_string_rows($rows, 'trp_gettext_job', $source_lang, $target_lang, $translation_type, $hints);
+        return self::enqueue_string_rows($rows, 'trp_gettext_job', $source_lang, $target_lang, $translation_type, $hints, $again_mode);
     }
 
     /**
@@ -1857,9 +1610,10 @@ class LATWAITT_TRP_Service {
      * @param string $target_lang
      * @param string $translation_type
      * @param array  $hints
+     * @param string $again_mode       From valid_again_mode().
      * @return int[]|WP_Error
      */
-    private static function enqueue_string_rows(array $rows, $element_type, $source_lang, $target_lang, $translation_type, array $hints) {
+    private static function enqueue_string_rows(array $rows, $element_type, $source_lang, $target_lang, $translation_type, array $hints, $again_mode = '') {
         if (empty($rows)) {
             return new WP_Error('empty_batch', __('None of the selected strings is still untranslated in this language.', 'latw-ai-translation-for-translatepress'));
         }
@@ -1888,6 +1642,14 @@ class LATWAITT_TRP_Service {
         // With LATW Cloud as the engine the batch waits for it, as a page does.
         $to_cloud = LATWAITT_Cloud::is_engine();
 
+        // 'auto' or 'on-demand', with '-again' / '-again-machine' for
+        // Translate Again — the only thing that widens what the save may
+        // write over (writable_statuses()), exactly as for a page job.
+        $type = $translation_type === 'auto' ? 'auto' : 'on-demand';
+        if ($again_mode !== '') {
+            $type .= '-' . $again_mode;
+        }
+
         $result = LATWAITT_Database::log_translation(array(
             'post_id'             => 0,
             'source_lang'         => $source_lang,
@@ -1895,7 +1657,7 @@ class LATWAITT_TRP_Service {
             'source_post_id'      => 0,
             'status'              => $to_cloud ? 'cloud' : 'pending',
             'provider'            => $to_cloud ? LATWAITT_Cloud::PROVIDER : null,
-            'translation_type'    => $translation_type === 'auto' ? 'auto' : 'on-demand',
+            'translation_type'    => $type,
             'element_type'        => $element_type,
             'source_strings_json' => wp_json_encode($source_strings),
         ));
@@ -1916,6 +1678,7 @@ class LATWAITT_TRP_Service {
             'element_type' => $element_type,
             'target_lang'  => $target_lang,
             'strings'      => count($source_strings),
+            'again'        => $again_mode,
         ));
 
         return array((int) $result['id']);
@@ -1933,6 +1696,11 @@ class LATWAITT_TRP_Service {
      * instead of only the untranslated ones; with self::MODE_AGAIN_MACHINE
      * the untranslated and machine-translated ones. Retired translation
      * blocks (block_type 2) never are.
+     *
+     * "The page" is what TranslatePress linked to it (post_parent_id) plus
+     * the strings of its short description and images that TranslatePress
+     * collected without linking them (self::extra_page_originals()), under
+     * the same status rules.
      *
      * @param int    $post_id
      * @param string $target_lang
@@ -1992,36 +1760,68 @@ class LATWAITT_TRP_Service {
             $query->insert_strings($missing, $target_lang);
         }
 
+        // The strings of the product's short description and of the page's
+        // images that TranslatePress collected but never linked to the page
+        // (self::extra_page_originals()) travel with it.
+        $extra_ids = array_keys(self::extra_page_originals($post_id));
+        if (!empty($extra_ids)) {
+            LATWAITT_String_Translator::ensure_dictionary_rows($extra_ids, $target_lang);
+        }
+
         $statuses            = self::page_statuses($again_mode);
         $status_placeholders = implode(', ', array_fill(0, count($statuses), '%d'));
 
-        // A row whose original another row already carries a correction for
-        // is left alone: TranslatePress resolves such duplicates itself, and
-        // our cleanup after the save must never remove the corrected one.
-        // Translate Again replaces the correction too, so it skips nothing;
-        // its machine-only variant keeps the guard.
-        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only
-        $sql = "SELECT d.id, d.original, d.original_id, d.block_type, d.status
-                FROM %i d
-                INNER JOIN %i m ON m.original_id = d.original_id
-                LEFT JOIN (SELECT original_id FROM %i WHERE status = %d GROUP BY original_id) h
-                       ON h.original_id = d.original_id
-                WHERE m.meta_key = %s
-                  AND m.meta_value = %s
-                  AND d.status IN ({$status_placeholders})
-                  AND d.block_type <> 2
-                  AND (h.original_id IS NULL OR %d = 1)
-                GROUP BY d.id
-                ORDER BY d.id ASC";
-
-        $params = array_merge(
-            array($dict_table, $meta_table, $dict_table, (int) $query->get_constant_human_reviewed(), $meta_key, (string) $post_id),
-            $statuses,
-            array($again_mode === self::MODE_AGAIN ? 1 : 0)
+        // The page's own rows (linked by TranslatePress), then its extra rows.
+        $scopes = array(
+            array(
+                'join'         => 'INNER JOIN %i m ON m.original_id = d.original_id',
+                'where'        => 'm.meta_key = %s AND m.meta_value = %s',
+                'join_params'  => array($meta_table),
+                'where_params' => array($meta_key, (string) $post_id),
+            ),
         );
 
-        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- fixed fragments, values bound through prepare()
-        $rows = (array) $wpdb->get_results($wpdb->prepare($sql, $params), ARRAY_A);
+        if (!empty($extra_ids)) {
+            $scopes[] = array(
+                'join'         => '',
+                'where'        => 'd.original_id IN (' . implode(', ', array_fill(0, count($extra_ids), '%d')) . ')',
+                'join_params'  => array(),
+                'where_params' => array_map('intval', $extra_ids),
+            );
+        }
+
+        $rows = array();
+        foreach ($scopes as $scope) {
+            // A row whose original another row already carries a correction for
+            // is left alone: TranslatePress resolves such duplicates itself, and
+            // our cleanup after the save must never remove the corrected one.
+            // Translate Again replaces the correction too, so it skips nothing;
+            // its machine-only variant keeps the guard.
+            // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only
+            $sql = "SELECT d.id, d.original, d.original_id, d.block_type, d.status
+                    FROM %i d
+                    {$scope['join']}
+                    LEFT JOIN (SELECT original_id FROM %i WHERE status = %d GROUP BY original_id) h
+                           ON h.original_id = d.original_id
+                    WHERE {$scope['where']}
+                      AND d.status IN ({$status_placeholders})
+                      AND d.block_type <> 2
+                      AND (h.original_id IS NULL OR %d = 1)
+                    GROUP BY d.id
+                    ORDER BY d.id ASC";
+
+            $params = array_merge(
+                array($dict_table),
+                $scope['join_params'],
+                array($dict_table, (int) $query->get_constant_human_reviewed()),
+                $scope['where_params'],
+                $statuses,
+                array($again_mode === self::MODE_AGAIN ? 1 : 0)
+            );
+
+            // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- fixed fragments, values bound through prepare()
+            $rows = array_merge($rows, (array) $wpdb->get_results($wpdb->prepare($sql, $params), ARRAY_A));
+        }
 
         return self::dedupe_rows($rows);
     }
@@ -2866,19 +2666,32 @@ class LATWAITT_TRP_Service {
     }
 
     /**
-     * Statuses a page job collects: only NOT_TRANSLATED, every one for
-     * Translate Again, or NOT_TRANSLATED and MACHINE_TRANSLATED for its
-     * machine-only variant.
+     * Statuses a job collects: only NOT_TRANSLATED, every one for Translate
+     * Again, or NOT_TRANSLATED and MACHINE_TRANSLATED for its machine-only
+     * variant. Shared by page jobs and string batches
+     * (LATWAITT_String_Translator::get_row_map()). It only decides what is
+     * read into a job; what may be written is writable_statuses()'s call.
      *
      * @param string $again_mode '', self::MODE_AGAIN or self::MODE_AGAIN_MACHINE.
      * @return int[]
      */
-    private static function page_statuses($again_mode) {
+    public static function page_statuses($again_mode) {
         if ($again_mode === self::MODE_AGAIN) {
             return self::all_statuses();
         }
 
         return $again_mode === self::MODE_AGAIN_MACHINE ? self::machine_statuses() : array(self::status_not_translated());
+    }
+
+    /**
+     * A Translate Again mode as a dispatcher accepts it: self::MODE_AGAIN,
+     * self::MODE_AGAIN_MACHINE, or '' — a normal job — for anything else.
+     *
+     * @param mixed $again_mode
+     * @return string
+     */
+    public static function valid_again_mode($again_mode) {
+        return in_array($again_mode, array(self::MODE_AGAIN, self::MODE_AGAIN_MACHINE), true) ? $again_mode : '';
     }
 
     /**

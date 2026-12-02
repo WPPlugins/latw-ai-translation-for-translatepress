@@ -810,6 +810,12 @@
             var $btn = $(this);
             var $status = $('#latwaitt-strings-status');
 
+            // "Select all that match" (string-translations.js): the request
+            // carries the screen's filters and the handler lists the strings
+            // again on the server, so rows on other pages count too.
+            var $matching = $('#latwaitt-strings-select-matching');
+            var selectAll = $matching.length > 0 && $matching.attr('data-selected-all') === '1';
+
             // Strings are identified by a typed id ('r123' for a page string,
             // 'g45' for gettext), so these stay strings.
             var stringIds = $('.latwaitt-string-cb:checked').map(function(){
@@ -821,9 +827,9 @@
                 return;
             }
 
-            // Collect target langs: union of all language checkboxes that the user ticked
-            // for any of the selected strings. If none ticked, fall back to all available
-            // target language codes that appear next to selected rows.
+            // Target languages: the union of the language boxes ticked for any
+            // of the selected strings. With every match selected, that is the
+            // boxes ticked on this page.
             var langSet = {};
             $('.latwaitt-target-lang-cb:checked').each(function(){
                 var sid = String($(this).data('string-id'));
@@ -837,33 +843,65 @@
                 return;
             }
 
-            $btn.prop('disabled', true);
-            $status.text(latwaittText('queueing', 'Queueing…'));
+            // '' fills in missing translations; 'machine' and 'all' are
+            // Translate Again, sent as on the Pages screen.
+            var mode = $('#latwaitt-strings-mode').val() || '';
+            var count = selectAll ? parseInt($matching.attr('data-total'), 10) || stringIds.length : stringIds.length;
 
-            $.ajax({
-                url: latwaittAdmin.ajax_url,
-                type: 'POST',
-                data: {
+            var ask;
+            if (mode === 'all') {
+                ask = latwaittAsk(latwaittText('stringsAgainConfirm', 'Translate %d string(s) again from scratch? Every translation they have is replaced in the selected languages, including translations you corrected by hand and, for theme and plugin strings, translations from language files. There is no undo.').replace('%d', count), $btn, { danger: true });
+            } else if (mode === 'machine') {
+                ask = latwaittAsk(latwaittText('stringsAgainConfirmMachine', 'Translate %d string(s) again? Their machine translations are replaced in the selected languages. Translations you corrected by hand are kept.').replace('%d', count), $btn);
+            } else if (selectAll) {
+                ask = latwaittAsk(latwaittText('stringsQueueConfirm', 'Translate the missing translations of %d string(s) in the selected languages?').replace('%d', count), $btn);
+            } else {
+                ask = Promise.resolve(true);
+            }
+
+            ask.then(function(ok) {
+                if (!ok) {
+                    return;
+                }
+
+                var data = {
                     action: 'latwaitt_queue_string_translations',
-                    string_ids: stringIds,
                     target_langs: targetLangs,
+                    force_full: mode !== '' ? 1 : 0,
+                    again_scope: mode,
                     _wpnonce: latwaittAdmin.nonce
-                },
-                success: function(response) {
-                    if (response.success) {
-                        $status.text(response.data.message || '');
-                        latwaittReloadWithNotice(response.data.message);
-                    } else {
-                        latwaittNotice(latwaittResponseMessage(response, 'queueFailed', 'The translation could not be queued.'), 'error', $btn);
+                };
+
+                if (selectAll) {
+                    data.select_all = 1;
+                    data.filters = JSON.parse($matching.attr('data-filters') || '{}');
+                } else {
+                    data.string_ids = stringIds;
+                }
+
+                $btn.prop('disabled', true);
+                $status.text(latwaittText('queueing', 'Queueing…'));
+
+                $.ajax({
+                    url: latwaittAdmin.ajax_url,
+                    type: 'POST',
+                    data: data,
+                    success: function(response) {
+                        if (response.success) {
+                            $status.text(response.data.message || '');
+                            latwaittReloadWithNotice(response.data.message);
+                        } else {
+                            latwaittNotice(latwaittResponseMessage(response, 'queueFailed', 'The translation could not be queued.'), 'error', $btn);
+                            $btn.prop('disabled', false);
+                            $status.text('');
+                        }
+                    },
+                    error: function(xhr, st, err) {
+                        latwaittNotice(latwaittRequestFailed(err, st), 'error', $btn);
                         $btn.prop('disabled', false);
                         $status.text('');
                     }
-                },
-                error: function(xhr, st, err) {
-                    latwaittNotice(latwaittRequestFailed(err, st), 'error', $btn);
-                    $btn.prop('disabled', false);
-                    $status.text('');
-                }
+                });
             });
         });
 

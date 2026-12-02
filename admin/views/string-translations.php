@@ -22,13 +22,14 @@ if (!defined('ABSPATH')) exit;
  * @var bool   $latwaitt_is_gettext
  * @var string $latwaitt_status_filter
  * @var string $latwaitt_search
+ * @var string $latwaitt_placement
  * @var int    $latwaitt_paged
  * @var int    $latwaitt_per_page
  */
 
 $latwaitt_freemium = LATWAITT()->freemium;
 
-$latwaitt_has_filters = !empty($latwaitt_domain) || !empty($latwaitt_language) || ($latwaitt_status_filter !== 'untranslated_any' && $latwaitt_status_filter !== '');
+$latwaitt_has_filters = !empty($latwaitt_domain) || !empty($latwaitt_language) || $latwaitt_placement !== '' || ($latwaitt_status_filter !== 'untranslated_any' && $latwaitt_status_filter !== '');
 $latwaitt_clear_url   = add_query_arg(array('page' => 'latwaitt-string-translations', 'string_type' => $latwaitt_string_type), admin_url('admin.php'));
 
 $latwaitt_type_labels = array(
@@ -46,8 +47,20 @@ $latwaitt_pag_base = add_query_arg(array(
     'language'      => $latwaitt_language,
     'status_filter' => $latwaitt_status_filter,
     's'             => $latwaitt_search,
+    'placement'     => $latwaitt_placement,
     'per_page'      => $latwaitt_per_page,
 ), admin_url('admin.php'));
+
+// The filters as the queue handler reads them back for "select all that
+// match" (LATWAITT_Ajax_Handler::matching_string_ids()).
+$latwaitt_filter_args = array(
+    'string_type'   => $latwaitt_string_type,
+    'domain'        => $latwaitt_domain,
+    'language'      => $latwaitt_language,
+    'status_filter' => $latwaitt_status_filter,
+    's'             => $latwaitt_search,
+    'placement'     => $latwaitt_placement,
+);
 $latwaitt_page_url = function ($latwaitt_target_page) use ($latwaitt_pag_base) {
     return add_query_arg('paged', (int) $latwaitt_target_page, $latwaitt_pag_base);
 };
@@ -121,6 +134,7 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
         if ($latwaitt_domain !== '')          $latwaitt_hidden_filters['domain']        = $latwaitt_domain;
         if ($latwaitt_language !== '')        $latwaitt_hidden_filters['language']      = $latwaitt_language;
         if ($latwaitt_status_filter !== '')   $latwaitt_hidden_filters['status_filter'] = $latwaitt_status_filter;
+        if ($latwaitt_placement !== '')       $latwaitt_hidden_filters['placement']     = $latwaitt_placement;
         ?>
 
         <!-- Filter Bar -->
@@ -158,6 +172,24 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                 </label>
                 <?php endif; ?>
 
+                <?php if (!$latwaitt_is_gettext): ?>
+                <?php
+                // Text outside a post's title and content — sidebars, widgets,
+                // menus, header, footer — is never linked to a page by
+                // TranslatePress, so no page job on the Pages screen carries it.
+                // Image texts (alt, caption, title, description) are never
+                // linked either; "Images" finds them by the Media Library.
+                ?>
+                <label class="latwaitt-filter-label" for="latwaitt-filter-placement"><?php esc_html_e('Appears in:', 'latw-ai-translation-for-translatepress'); ?>
+                    <select name="placement" id="latwaitt-filter-placement">
+                        <option value="" <?php selected($latwaitt_placement, ''); ?>><?php esc_html_e('Anywhere', 'latw-ai-translation-for-translatepress'); ?></option>
+                        <option value="<?php echo esc_attr(LATWAITT_String_Translator::PLACEMENT_PAGE); ?>" <?php selected($latwaitt_placement, LATWAITT_String_Translator::PLACEMENT_PAGE); ?>><?php esc_html_e('Page content', 'latw-ai-translation-for-translatepress'); ?></option>
+                        <option value="<?php echo esc_attr(LATWAITT_String_Translator::PLACEMENT_SHARED); ?>" <?php selected($latwaitt_placement, LATWAITT_String_Translator::PLACEMENT_SHARED); ?>><?php esc_html_e('Sidebar, menus, header, footer', 'latw-ai-translation-for-translatepress'); ?></option>
+                        <option value="<?php echo esc_attr(LATWAITT_String_Translator::PLACEMENT_IMAGES); ?>" <?php selected($latwaitt_placement, LATWAITT_String_Translator::PLACEMENT_IMAGES); ?>><?php esc_html_e('Images: alt text, captions, titles', 'latw-ai-translation-for-translatepress'); ?></option>
+                    </select>
+                </label>
+                <?php endif; ?>
+
                 <label class="latwaitt-filter-label" for="latwaitt-filter-status"><?php esc_html_e('Status:', 'latw-ai-translation-for-translatepress'); ?>
                     <select name="status_filter" id="latwaitt-filter-status">
                         <option value="untranslated_any" <?php selected($latwaitt_status_filter, 'untranslated_any'); ?>><?php esc_html_e('Missing any target', 'latw-ai-translation-for-translatepress'); ?></option>
@@ -181,6 +213,19 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
         <!-- Top tablenav -->
         <div class="tablenav top">
             <div class="alignleft actions bulkactions">
+                <?php
+                // Sent as force_full + again_scope, as from the Pages screen's
+                // Translate Again modal. The handler treats anything but 'all'
+                // as 'machine', so hand corrections are replaced only when
+                // this says so; a language-file translation of a theme or
+                // plugin string only with 'all' too.
+                ?>
+                <label class="screen-reader-text" for="latwaitt-strings-mode"><?php esc_html_e('What to translate', 'latw-ai-translation-for-translatepress'); ?></label>
+                <select id="latwaitt-strings-mode">
+                    <option value=""><?php esc_html_e('Missing translations only', 'latw-ai-translation-for-translatepress'); ?></option>
+                    <option value="machine"><?php esc_html_e('Translate again: machine translations only', 'latw-ai-translation-for-translatepress'); ?></option>
+                    <option value="all"><?php esc_html_e('Translate again: everything, from scratch', 'latw-ai-translation-for-translatepress'); ?></option>
+                </select>
                 <button type="button" class="button button-primary" id="latwaitt-translate-strings-btn">
                     <?php esc_html_e('Translate Selected', 'latw-ai-translation-for-translatepress'); ?>
                 </button>
@@ -210,6 +255,49 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
             <div class="notice notice-info"><p><?php esc_html_e('No strings match your filters.', 'latw-ai-translation-for-translatepress'); ?></p></div>
         <?php else: ?>
 
+        <?php if ($latwaitt_total > count($latwaitt_strings_data['items'])): ?>
+        <?php
+        // Shown by admin.js once every row of this page is ticked. "Select
+        // all" sends the filters, not ids: the handler lists the strings
+        // again on the server (at most BULK_LIMIT per run).
+        ?>
+        <div id="latwaitt-strings-select-matching" class="latwaitt-select-matching" style="display:none;"
+             data-total="<?php echo esc_attr($latwaitt_total); ?>"
+             data-filters="<?php echo esc_attr(wp_json_encode($latwaitt_filter_args)); ?>">
+            <p class="latwaitt-select-matching-page">
+                <?php
+                echo esc_html(sprintf(
+                    /* translators: %d: number of strings shown on this page of the list */
+                    _n('The %d string on this page is selected.', 'All %d strings on this page are selected.', count($latwaitt_strings_data['items']), 'latw-ai-translation-for-translatepress'),
+                    count($latwaitt_strings_data['items'])
+                ));
+                ?>
+                <button type="button" class="button-link" id="latwaitt-strings-select-matching-btn">
+                    <?php
+                    echo esc_html(sprintf(
+                        /* translators: %s: number of strings that match the current filters */
+                        __('Select all %s strings that match the filters', 'latw-ai-translation-for-translatepress'),
+                        number_format_i18n($latwaitt_total)
+                    ));
+                    ?>
+                </button>
+            </p>
+            <p class="latwaitt-select-matching-all" style="display:none;">
+                <?php
+                echo esc_html(sprintf(
+                    /* translators: 1: number of strings that match the current filters, 2: most strings queued in one run */
+                    __('All %1$s strings that match the filters are selected, in the languages ticked on this page. Up to %2$s are queued per run.', 'latw-ai-translation-for-translatepress'),
+                    number_format_i18n($latwaitt_total),
+                    number_format_i18n(LATWAITT_String_Translator::BULK_LIMIT)
+                ));
+                ?>
+                <button type="button" class="button-link" id="latwaitt-strings-select-matching-clear">
+                    <?php esc_html_e('Clear selection', 'latw-ai-translation-for-translatepress'); ?>
+                </button>
+            </p>
+        </div>
+        <?php endif; ?>
+
         <form id="latwaitt-strings-form" method="post" onsubmit="return false;">
             <table class="wp-list-table widefat fixed striped" id="latwaitt-strings-table">
                 <thead>
@@ -235,7 +323,22 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                         <td class="title column-title column-primary" data-colname="<?php esc_attr_e('String', 'latw-ai-translation-for-translatepress'); ?>">
                             <strong><?php echo esc_html(mb_strimwidth((string) $latwaitt_str['value'], 0, 180, '…')); ?></strong>
                             <div class="row-actions">
+                                <?php if (!empty($latwaitt_str['image'])): ?>
+                                <span class="latwaitt-mono-meta"><?php
+                                    echo esc_html(sprintf(
+                                        /* translators: %s: title of the Media Library image the string belongs to */
+                                        __('Image text — %s', 'latw-ai-translation-for-translatepress'),
+                                        $latwaitt_str['image']
+                                    ));
+                                    if (empty($latwaitt_str['shared']) && (string) $latwaitt_str['name'] !== '') {
+                                        echo ' · ' . esc_html($latwaitt_str['name']);
+                                    }
+                                ?></span>
+                                <?php elseif (!empty($latwaitt_str['shared'])): ?>
+                                <span class="latwaitt-mono-meta"><?php esc_html_e('Shared site element — not tied to a page', 'latw-ai-translation-for-translatepress'); ?></span>
+                                <?php else: ?>
                                 <span class="latwaitt-mono-meta"><?php echo esc_html($latwaitt_str['name']); ?></span>
+                                <?php endif; ?>
                             </div>
                         </td>
                         <td data-colname="<?php esc_attr_e('Domain', 'latw-ai-translation-for-translatepress'); ?>"><?php echo esc_html($latwaitt_str['context']); ?></td>

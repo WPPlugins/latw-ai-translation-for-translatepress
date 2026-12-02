@@ -85,6 +85,7 @@ foreach ($latwaitt_options as $latwaitt_option) {
 
 delete_transient('latwaitt_response_checker_lock');
 delete_transient('latwaitt_local_work_open');
+// Written by 1.2.1 and 1.2.2 only; sites that ran them still carry it.
 delete_post_meta_by_key('_latwaitt_excerpt_seen');
 
 // Deactivation clears these too; clearing them here as well means uninstall

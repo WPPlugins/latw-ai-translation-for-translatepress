@@ -3,7 +3,7 @@ Contributors: szymon0zawadzki
 Tags: translatepress, ai translation, automatic translation, auto translate, openai
 Requires at least: 6.2
 Tested up to: 7.1
-Stable tag: 1.2.2
+Stable tag: 1.2.3
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -41,7 +41,7 @@ Translations are written into TranslatePress's own tables, so they show up in it
 TranslatePress does not translate posts. It renders the page, collects the text from the finished HTML and stores every string in its own tables, one per language. This plugin works on those same strings:
 
 * **As a TranslatePress translation engine.** Pages are translated by your chosen AI model as visitors open them, exactly like TranslatePress's built-in engines, with its character counter, its daily limit and its translation log still in charge.
-* **As a batch queue.** The **Pages** screen groups TranslatePress's strings by page and translates them ahead of time, in the background. Theme and plugin interface strings (gettext) are translated the same way from the **String Translation** screen.
+* **As a batch queue.** The **Pages** screen groups TranslatePress's strings by page and translates them ahead of time, in the background. Text that belongs to no single page — the sidebar, widgets, menus, the header and the footer — and theme and plugin interface strings (gettext) are translated the same way from the **String Translation** screen.
 
 Because TranslatePress reads the finished page rather than the editor's storage format, page builders need no special handling. Elementor, Bricks, Divi, the block editor and the rest are translated from what they render.
 
@@ -58,7 +58,7 @@ Because TranslatePress reads the finished page rather than the editor's storage 
 
 Whatever TranslatePress itself collects and lets you translate:
 
-* Page content: text, headings, buttons, image alt texts and titles, whichever theme or page builder rendered them
+* Page content: text, headings, buttons, image captions and titles, whichever theme or page builder rendered them. Image alt texts too when TranslatePress's SEO Pack add-on collects them
 * Interface strings of your theme and plugins (gettext), by text domain
 * Page titles and meta descriptions, as TranslatePress collects them
 * URL slugs, when TranslatePress's SEO Pack add-on is active and its automatic slug translation is switched on
@@ -75,7 +75,7 @@ Whatever TranslatePress itself collects and lets you translate:
 * TranslatePress translation engine: translate new text on the fly as pages are opened
 * Pages screen: untranslated strings per page and per language, one-click translation into several languages
 * Translate Again: translate a finished page again, replacing its machine translations and keeping your hand corrections, or replacing everything from scratch
-* String Translation screen: page strings and theme and plugin strings, translated in batches
+* String Translation screen: page strings and theme and plugin strings, translated in batches. Filter for text shared by the whole site (sidebar, menus, header, footer) or for image texts (alt texts, captions, titles), select everything that matches, and translate it again with the same two choices as on the Pages screen
 * **Translate with AI** in the TranslatePress visual editor: fill a single translation, check it, then save
 * Processing modes: Synchronous, Background and Batch at roughly half the price (OpenAI)
 * A manual "Check Responses" button for hosts where WP-Cron does not run
@@ -240,20 +240,28 @@ Either, or both. As a TranslatePress engine, a page is translated when a visitor
 
 = Why is a page missing from the Pages screen, or showing fewer strings than I expected? =
 
-TranslatePress learns a page's text when that page is rendered in a translated language. Until then there is nothing for the plugin to translate. Open the page once in any of your translated languages, and it appears on the Pages screen with its string counts. Text that only shows up for some visitors, or only after an interaction, is collected when TranslatePress first sees it.
+TranslatePress learns a page's text when that page is rendered in a translated language. Until then there is nothing for the plugin to translate. Open the page once in any of your translated languages, and it appears on the Pages screen with its string counts. Text that only shows up for some visitors, or only after an interaction, is collected when TranslatePress first sees it. Text in the sidebar, menus, header and footer is never counted for a page: see "Why are my sidebar, menus, header or footer not translated with the page?" below.
 
 = Will it overwrite translations I corrected by hand? =
 
 Not unless you ask it to. A normal translation only fills in strings TranslatePress has no translation for. A string you edited in the TranslatePress editor, and a theme string translated by its own language file, are never sent to the engine and never written over.
 
-**Translate Again** on the Pages screen translates a page that is already translated again, in the languages you pick. It asks what to replace:
+**Translate Again** on the Pages screen translates a page that is already translated again, in the languages you pick. On the String Translation screen the same choice sits next to Translate Selected and works on the strings you select. It asks what to replace:
 
 * **Machine translations only** (the default) replaces every machine translation of the page — whichever engine made it, including TranslatePress's own — and keeps the strings you corrected by hand.
-* **Everything, from scratch** replaces every translation the page has, including the ones you corrected by hand. "Translate again" in LATW Cloud works this way too.
+* **Everything, from scratch** replaces every translation the page has, including the ones you corrected by hand. For a theme or plugin string it also replaces a translation that came from a language file. "Translate again" in LATW Cloud works this way too.
 
 The confirmation says which one is about to run before anything is sent. To add only the missing translations, use Translate on the Pages list instead.
 
 With Pro, an assistant connected over MCP can also correct the translation of a string you point it to. That changes only the string named, and a string you corrected by hand is replaced only after the assistant shows you your correction and you confirm. Its correction is then kept like one of yours.
+
+= Why are my sidebar, menus, header or footer not translated with the page? =
+
+TranslatePress links a piece of text to a page only when it is part of that page's own title and content. Text that appears on many pages — the sidebar and its widgets, menus, the header, the footer — belongs to no single page, so translating a page on the Pages screen leaves it out, however often you run it.
+
+Translate it on the **String Translation** screen instead. Under **Page strings**, set **Appears in** to "Sidebar, menus, header, footer", tick every row, then choose **Select all strings that match the filters** and **Translate Selected**. Up to 1,000 strings are queued per run; run it again for the rest. To redo older machine translations of that text, set the status filter to "Translated automatically" and choose one of the "Translate again" options next to the button.
+
+The text has to be collected first: TranslatePress learns it the first time a page that shows it is opened in a translated language, by a visitor or by you. A sidebar that only appears on some pages, such as the shop, is collected once one of those pages has been opened.
 
 = What can I do with the free version? =
 
@@ -338,6 +346,12 @@ The version you have keeps working, but you stop receiving updates until you ren
 
 == Changelog ==
 
+= 1.2.3 =
+* **New: translate the sidebar, menus, header and footer.** Text shared by the whole site is never part of a page's translation on the Pages screen. The String Translation screen can now show exactly that text ("Appears in: Sidebar, menus, header, footer"), and "Select all strings that match the filters" queues all of it at once, not only the rows on the current page.
+* **New: Translate Again on the String Translation screen.** Translate selected strings again, replacing only their machine translations and keeping your hand corrections, or replacing everything from scratch: the same choice as on the Pages screen.
+* **New: image texts are translated with the page.** Translating a page or product on the Pages screen now also translates the alt texts, captions and titles of its images — the featured image, the WooCommerce gallery and the images in its content — and the String Translation screen can show only image texts ("Appears in: Images"). Only text TranslatePress has collected can be translated, and TranslatePress collects alt texts only with its SEO Pack add-on.
+* Improvement: WooCommerce short descriptions are still translated together with the product, but the plugin no longer changes the HTML of product pages to do it. An edited short description is picked up like the rest of the page: once the product has been opened in a translated language.
+
 = 1.2.2 =
 * **Improvement: better context for sentences split by bold text or links.** Page translations and on-the-fly automatic translation no longer tell the AI model that every string is an unrelated interface label. Page jobs also order strings in reading order so fragments of the same sentence sit next to each other, keeping grammar and phrasing consistent across inline formatting at no extra token cost.
 
@@ -368,6 +382,9 @@ The version you have keeps working, but you stop receiving updates until you ren
 * First release.
 
 == Upgrade Notice ==
+
+= 1.2.3 =
+Page translations now include the alt texts, captions and titles of the page's images. A page that showed as fully translated may now show a few strings left: its image texts. Translate it once more to fill them in.
 
 = 1.2.0 =
 Translate Again on the Pages screen now keeps translations you corrected by hand unless you choose "Everything, from scratch" in its window.

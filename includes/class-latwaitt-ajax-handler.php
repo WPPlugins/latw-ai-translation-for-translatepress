@@ -369,7 +369,14 @@ class LATWAITT_AJAX_Handler {
      * ------------------------------------------------------------------ */
 
     /**
-     * Enqueue a string batch per target language.
+     * Enqueue string batches per target language.
+     *
+     * Either the strings ticked on the screen (string_ids), or — select_all —
+     * every string the screen's filters match, read again here from those
+     * filters, at most LATWAITT_String_Translator::BULK_LIMIT per request.
+     * force_full and again_scope work as on the Pages screen: Translate Again
+     * replaces machine translations, and hand corrections too only with
+     * again_scope 'all'.
      */
     public function queue_string_translations() {
         try {
@@ -390,14 +397,38 @@ class LATWAITT_AJAX_Handler {
             $raw_langs  = isset($_POST['target_langs'])
                 ? array_map('sanitize_text_field', (array) wp_unslash($_POST['target_langs']))
                 : (isset($_POST['target_languages']) ? array_map('sanitize_text_field', (array) wp_unslash($_POST['target_languages'])) : array());
+            $select_all = isset($_POST['select_all']) && absint(wp_unslash($_POST['select_all'])) === 1;
+            $filters    = isset($_POST['filters']) && is_array($_POST['filters'])
+                ? array_map('sanitize_text_field', array_filter((array) wp_unslash($_POST['filters']), 'is_scalar'))
+                : array();
+            // Translate Again, as on the Pages screen: 'all' replaces hand
+            // corrections too; anything else — a missing field included — keeps
+            // them. Without force_full only untranslated strings are sent.
+            $force_full  = isset($_POST['force_full']) && absint(wp_unslash($_POST['force_full'])) === 1;
+            $again_scope = isset($_POST['again_scope']) ? sanitize_key(wp_unslash($_POST['again_scope'])) : '';
             // phpcs:enable WordPress.Security.NonceVerification.Missing
+
+            $again_mode = $force_full
+                ? ($again_scope === 'all' ? LATWAITT_TRP_Service::MODE_AGAIN : LATWAITT_TRP_Service::MODE_AGAIN_MACHINE)
+                : '';
 
             $target_langs = array_values(array_unique($raw_langs));
             $string_ids   = array_values(array_unique(array_filter($string_ids)));
+            $remaining    = 0;
+
+            if ($select_all) {
+                list($string_ids, $remaining) = $this->matching_string_ids($filters, $target_langs);
+
+                if (empty($string_ids) && !empty($target_langs)) {
+                    throw new Exception(esc_html__('No string that matches the filters is left to queue: they are already queued or being translated in the selected languages.', 'latw-ai-translation-for-translatepress'));
+                }
+            }
 
             $this->logger->info('queue_string_translations called', array(
                 'string_ids_count' => count($string_ids),
                 'target_langs'     => $target_langs,
+                'select_all'       => $select_all,
+                'again'            => $again_mode,
             ));
 
             if (empty($string_ids) || empty($target_langs)) {
@@ -419,7 +450,8 @@ class LATWAITT_AJAX_Handler {
                 $result = LATWAITT_String_Translator::dispatch_string_translation(
                     array_keys($strings),
                     '',
-                    $target_lang
+                    $target_lang,
+                    $again_mode
                 );
 
                 if (is_wp_error($result)) {
@@ -438,23 +470,90 @@ class LATWAITT_AJAX_Handler {
 
             if (empty($created)) {
                 throw new Exception(esc_html(
-                    !empty($errors) ? implode('; ', $errors) : __('Nothing was queued.', 'latw-ai-translation-for-translatepress')
+                    !empty($errors) ? implode('; ', array_unique($errors)) : __('Nothing was queued.', 'latw-ai-translation-for-translatepress')
                 ));
             }
 
+            $message = sprintf(
+                /* translators: %d: number of batches */
+                _n('%d batch queued.', '%d batches queued.', count($created), 'latw-ai-translation-for-translatepress'),
+                count($created)
+            );
+
+            if ($remaining > 0) {
+                $message .= ' ' . sprintf(
+                    /* translators: 1: number of strings queued in this run, 2: number of matching strings left for the next run */
+                    _n(
+                        'The first %1$d strings were queued; %2$d more matches the filters. Run it again to queue it.',
+                        'The first %1$d strings were queued; %2$d more match the filters. Run it again to queue them.',
+                        $remaining,
+                        'latw-ai-translation-for-translatepress'
+                    ),
+                    count($string_ids),
+                    $remaining
+                );
+            }
+
             wp_send_json_success(array(
-                'message' => $this->with_cloud_job(sprintf(
-                    /* translators: %d: number of batches */
-                    _n('%d batch queued.', '%d batches queued.', count($created), 'latw-ai-translation-for-translatepress'),
-                    count($created)
-                )),
+                'message'         => $this->with_cloud_job($message),
                 'translation_ids' => $created,
-                'errors'          => $errors,
+                'errors'          => array_values(array_unique($errors)),
             ));
 
         } catch (Throwable $e) {
             $this->bail($e, 'queue_string_translations');
         }
+    }
+
+    /**
+     * The string ids "select all that match" stands for: the String
+     * Translation screen's filters run again on the server, less the strings
+     * already in a job in every one of the chosen languages — those would
+     * only be skipped by the dispatch, and would otherwise hold places under
+     * the limit run after run.
+     *
+     * @param array    $filters      string_type, domain, language, status_filter, s, placement.
+     * @param string[] $target_langs
+     * @return array{0:string[],1:int} The ids to queue (at most
+     *         LATWAITT_String_Translator::BULK_LIMIT), and how many more match.
+     */
+    private function matching_string_ids(array $filters, array $target_langs) {
+        $type = isset($filters['string_type']) && $filters['string_type'] === LATWAITT_String_Translator::TYPE_GETTEXT
+            ? LATWAITT_String_Translator::TYPE_GETTEXT
+            : LATWAITT_String_Translator::TYPE_REGULAR;
+
+        $status = isset($filters['status_filter']) ? (string) $filters['status_filter'] : 'untranslated_any';
+        if (!in_array($status, array('untranslated_any', 'translated_all', 'not_translated', 'machine', 'human', ''), true)) {
+            $status = 'untranslated_any';
+        }
+
+        // Read past the limit, so the strings dropped below still leave a
+        // full run, and the count of what is left is right.
+        $ids = LATWAITT_String_Translator::get_matching_ids(array(
+            'type'         => $type,
+            'domain'       => isset($filters['domain']) ? (string) $filters['domain'] : '',
+            'language'     => isset($filters['language']) ? (string) $filters['language'] : '',
+            'status'       => $status,
+            'search'       => isset($filters['s']) ? (string) $filters['s'] : '',
+            'placement'    => isset($filters['placement']) ? (string) $filters['placement'] : '',
+            'target_langs' => get_option('latwaitt_target_languages', array()),
+        ), LATWAITT_String_Translator::BULK_LIMIT * 20);
+
+        $active = LATWAITT_String_Translator::get_active_refs($type === LATWAITT_String_Translator::TYPE_GETTEXT ? 'trp_gettext_job' : 'trp_string_job');
+
+        $ids = array_values(array_filter($ids, function ($id) use ($active, $target_langs) {
+            foreach ($target_langs as $lang) {
+                if (!isset($active[$id][$lang])) {
+                    return true;
+                }
+            }
+            return false;
+        }));
+
+        return array(
+            array_slice($ids, 0, LATWAITT_String_Translator::BULK_LIMIT),
+            max(0, count($ids) - LATWAITT_String_Translator::BULK_LIMIT),
+        );
     }
 
     /**
