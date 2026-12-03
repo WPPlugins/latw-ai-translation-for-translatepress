@@ -2,8 +2,8 @@
 Contributors: szymon0zawadzki
 Tags: translatepress, ai translation, automatic translation, auto translate, openai
 Requires at least: 6.2
-Tested up to: 7.1
-Stable tag: 1.2.3
+Tested up to: 7.2
+Stable tag: 1.2.4
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -74,12 +74,13 @@ Whatever TranslatePress itself collects and lets you translate:
 
 * TranslatePress translation engine: translate new text on the fly as pages are opened
 * Pages screen: untranslated strings per page and per language, one-click translation into several languages
-* Translate Again: translate a finished page again, replacing its machine translations and keeping your hand corrections, or replacing everything from scratch
-* String Translation screen: page strings and theme and plugin strings, translated in batches. Filter for text shared by the whole site (sidebar, menus, header, footer) or for image texts (alt texts, captions, titles), select everything that matches, and translate it again with the same two choices as on the Pages screen
+* Translate Again: translate a finished page again, replacing its machine translations and keeping your hand corrections, replacing only the machine translations LATW did not make, or replacing everything from scratch. Its window lists 20, 50, 100 or 200 pages at a time
+* String Translation screen: page strings and theme and plugin strings, translated in batches. Filter for text shared by the whole site (sidebar, menus, header, footer) or for image texts (alt texts, captions, titles), select everything that matches, and translate it again with the same choices as on the Pages screen
+* Image texts: translated together with the page by default. Switch that off under Settings > Translation to translate pages first and their images' texts later, from the String Translation screen
 * **Translate with AI** in the TranslatePress visual editor: fill a single translation, check it, then save
 * Processing modes: Synchronous, Background and Batch at roughly half the price (OpenAI)
 * A manual "Check Responses" button for hosts where WP-Cron does not run
-* Bulk translation: queue many pages in one action *(Pro)*
+* Bulk translation: queue many pages in one action, keeping your selection across pages of the list *(Pro)*
 * Automatic translation: new posts translated after publishing, and new text as TranslatePress collects it, within a daily limit you set *(Pro)*
 * Translate from your Claude or ChatGPT chat: no API key and no per-token cost *(Pro)*
 
@@ -249,6 +250,7 @@ Not unless you ask it to. A normal translation only fills in strings TranslatePr
 **Translate Again** on the Pages screen translates a page that is already translated again, in the languages you pick. On the String Translation screen the same choice sits next to Translate Selected and works on the strings you select. It asks what to replace:
 
 * **Machine translations only** (the default) replaces every machine translation of the page — whichever engine made it, including TranslatePress's own — and keeps the strings you corrected by hand.
+* **Machine translations, except those made with LATW** replaces the machine translations other engines made and fills in what is missing, but keeps every string this plugin has already translated, and your hand corrections. Use it when many pages or products share the same text: a paragraph translated with one product is not translated again, or changed, when you redo the next one. It is available a few minutes after you install or update the plugin, once it has read which translations it made earlier.
 * **Everything, from scratch** replaces every translation the page has, including the ones you corrected by hand. For a theme or plugin string it also replaces a translation that came from a language file. "Translate again" in LATW Cloud works this way too.
 
 The confirmation says which one is about to run before anything is sent. To add only the missing translations, use Translate on the Pages list instead.
@@ -346,6 +348,12 @@ The version you have keeps working, but you stop receiving updates until you ren
 
 == Changelog ==
 
+= 1.2.4 =
+* **New: Translate Again can keep the translations made with LATW.** A third choice, "Machine translations, except those made with LATW", replaces translations from other engines and fills in what is missing, but leaves every string LATW has already translated as it is — including text a product shares with other products. Nothing is paid for twice and finished translations stop changing. On the Pages screen and the String Translation screen.
+* **New: leave image texts out of page translations.** Settings > Translation > Image Texts translates pages without their images' alt texts, captions and titles, for example while you are still replacing images. Translate them later from the String Translation screen with "Appears in: Images".
+* Improvement: the Translate Again window shows 20, 50, 100 or 200 pages at a time. With Pro, pages you select stay selected when you move to another page of the list or search, "Select all matching pages" selects every match at once, and a large selection is queued in steps instead of one long request.
+* Improvement: when pages that share the same text are translated at the same time, the shared text is sent to the AI model once instead of once per page.
+
 = 1.2.3 =
 * **New: translate the sidebar, menus, header and footer.** Text shared by the whole site is never part of a page's translation on the Pages screen. The String Translation screen can now show exactly that text ("Appears in: Sidebar, menus, header, footer"), and "Select all strings that match the filters" queues all of it at once, not only the rows on the current page.
 * **New: Translate Again on the String Translation screen.** Translate selected strings again, replacing only their machine translations and keeping your hand corrections, or replacing everything from scratch: the same choice as on the Pages screen.
@@ -382,6 +390,9 @@ The version you have keeps working, but you stop receiving updates until you ren
 * First release.
 
 == Upgrade Notice ==
+
+= 1.2.4 =
+Translate Again gets a third choice that keeps the translations LATW already made. It becomes available a few minutes after updating, once the plugin has read its earlier translations.
 
 = 1.2.3 =
 Page translations now include the alt texts, captions and titles of the page's images. A page that showed as fully translated may now show a few strings left: its image texts. Translate it once more to fill them in.

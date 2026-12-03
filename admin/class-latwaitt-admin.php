@@ -428,6 +428,22 @@ class LATWAITT_Admin {
                 'againConfirm'      => __('Translate %d page(s) again from scratch? Every string of the page is replaced in the selected languages, including translations you corrected by hand.', 'latw-ai-translation-for-translatepress'),
                 /* translators: %d: number of pages about to be translated again, keeping hand corrections */
                 'againConfirmMachine' => __('Translate %d page(s) again? Every machine translation of the page is replaced in the selected languages. Translations you corrected by hand are kept.', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of pages about to be translated again, keeping hand corrections and translations made with LATW */
+                'againConfirmKeepLatw' => __('Translate %d page(s) again? Machine translations of the page are replaced in the selected languages, except the ones made with LATW. Translations you corrected by hand are kept.', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of pages selected in the Translate Again window, across all its pages */
+                'pagesSelected'     => __('%d page(s) selected', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of pages that match the search in the Translate Again window */
+                'selectAllMatching' => __('Select all %d matching pages', 'latw-ai-translation-for-translatepress'),
+                'clearSelection'    => __('Clear selection', 'latw-ai-translation-for-translatepress'),
+                /* translators: 1: number of pages selected, 2: number of pages that matched */
+                'selectedLimit'     => __('Only the first %1$d of %2$d matching pages were selected.', 'latw-ai-translation-for-translatepress'),
+                /* translators: 1: number of pages queued so far, 2: number of pages selected */
+                'queueingProgress'  => __('Queueing %1$d of %2$d…', 'latw-ai-translation-for-translatepress'),
+                /* translators: 1: number of translations added to the queue, 2: number of translations that had nothing to replace */
+                'batchQueued'       => __('%1$d translation(s) added to the queue. %2$d had nothing to replace and were skipped.', 'latw-ai-translation-for-translatepress'),
+                'itemsPerPage'      => __('Items per page', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of items per page */
+                'perPage'           => __('%d / page', 'latw-ai-translation-for-translatepress'),
                 'searchPages'       => __('Search pages…', 'latw-ai-translation-for-translatepress'),
                 'noSearchMatch'     => __('No pages found matching your search.', 'latw-ai-translation-for-translatepress'),
                 'noTranslatedPages' => __('No page of this type has a translation yet.', 'latw-ai-translation-for-translatepress'),
@@ -455,6 +471,8 @@ class LATWAITT_Admin {
                 'stringsAgainConfirm'        => __('Translate %d string(s) again from scratch? Every translation they have is replaced in the selected languages, including translations you corrected by hand and, for theme and plugin strings, translations from language files. There is no undo.', 'latw-ai-translation-for-translatepress'),
                 /* translators: %d: number of strings about to be translated again, keeping hand corrections */
                 'stringsAgainConfirmMachine' => __('Translate %d string(s) again? Their machine translations are replaced in the selected languages. Translations you corrected by hand are kept.', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of strings about to be translated again, keeping hand corrections and translations made with LATW */
+                'stringsAgainConfirmKeepLatw' => __('Translate %d string(s) again? Their machine translations are replaced in the selected languages, except the ones made with LATW. Translations you corrected by hand are kept.', 'latw-ai-translation-for-translatepress'),
                 /* translators: %d: number of strings matching the filters, about to be queued */
                 'stringsQueueConfirm'        => __('Translate the missing translations of %d string(s) in the selected languages?', 'latw-ai-translation-for-translatepress'),
                 /* translators: %d: number of pages about to be queued */
@@ -728,6 +746,37 @@ class LATWAITT_Admin {
     }
 
     /**
+     * Every post the Translate Again modal would list for this search, as
+     * ids, newest first — its "select all that match". At most $limit; the
+     * total says how many matched.
+     *
+     * @param string   $post_type
+     * @param string[] $target_languages
+     * @param string   $search
+     * @param int      $limit
+     * @return array{ids:int[],total:int}
+     */
+    public function get_translated_post_ids_for_modal($post_type, $target_languages, $search, $limit) {
+        $result = LATWAITT_TRP_Service::get_pages_with_untranslated(
+            (array) $target_languages,
+            array(
+                'include_unseen'  => true,
+                'post_type'       => (string) $post_type,
+                'search'          => (string) $search,
+                'has_translation' => true,
+                'ids_only'        => true,
+            ),
+            1,
+            max(1, (int) $limit)
+        );
+
+        return array(
+            'ids'   => array_map('intval', array_keys($result['items'])),
+            'total' => (int) $result['total'],
+        );
+    }
+
+    /**
      * Per-post-type counts for the tab bar. Types with no post to list are
      * left out.
      */
@@ -754,6 +803,11 @@ class LATWAITT_Admin {
     }
 
     public function render_translations() {
+        // The cron reads LATW's earlier translations a slice at a time; it
+        // may be idle (LATW Cloud as the engine, nothing queued), so opening
+        // a screen that offers "keep LATW translations" moves it on too.
+        LATWAITT_String_Registry::backfill_step();
+
         $latwaitt_target_languages = get_option('latwaitt_target_languages', array());
 
         // phpcs:disable WordPress.Security.NonceVerification.Recommended -- display-only page, no mutation
@@ -858,6 +912,11 @@ class LATWAITT_Admin {
     }
 
     public function render_string_translations() {
+        // The cron reads LATW's earlier translations a slice at a time; it
+        // may be idle (LATW Cloud as the engine, nothing queued), so opening
+        // a screen that offers "keep LATW translations" moves it on too.
+        LATWAITT_String_Registry::backfill_step();
+
         $latwaitt_target_languages = get_option('latwaitt_target_languages', array());
         $latwaitt_active_languages = LATWAITT_TRP_Service::get_active_languages();
         $latwaitt_freemium         = LATWAITT()->freemium;

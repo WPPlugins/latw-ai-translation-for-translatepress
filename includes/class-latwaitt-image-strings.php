@@ -36,6 +36,12 @@ class LATWAITT_Image_Strings {
     const LOOKUP_CHUNK = 200;
 
     /**
+     * 'yes' (the default) or 'no': whether a page's image texts travel with
+     * it (Settings → Translation → Image Texts).
+     */
+    const OPTION_WITH_PAGES = 'latwaitt_translate_image_texts';
+
+    /**
      * Per-request cache of self::originals_for_post().
      *
      * @var array<int,array<int,string>>
@@ -48,6 +54,21 @@ class LATWAITT_Image_Strings {
      * @var array{0:string,1:string}|null
      */
     private static $collation = null;
+
+    /**
+     * Whether page jobs carry the page's image texts.
+     *
+     * Off, they are neither queued nor counted with the page — a site whose
+     * images are about to change translates its descriptions first and the
+     * images later, on the String Translation screen ("Appears in: Images").
+     * An image text TranslatePress itself counts as page content (a caption
+     * inside the content) stays part of the page either way.
+     *
+     * @return bool
+     */
+    public static function translate_with_pages() {
+        return get_option(self::OPTION_WITH_PAGES, 'yes') !== 'no';
+    }
 
     /**
      * The image texts of a post that TranslatePress has collected, in the

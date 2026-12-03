@@ -411,24 +411,31 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
         <div class="latwaitt-modal-body">
             <?php
             // Read by admin.js and sent as again_scope. The handler treats
-            // anything but 'all' as 'machine', so hand corrections are
-            // replaced only when this says so.
+            // anything but 'all' and 'keep_latw' as 'machine', so hand
+            // corrections are replaced only when this says so.
+            //
+            // 'keep_latw' is disabled until LATW has read which translations
+            // it made earlier (LATWAITT_String_Registry::is_ready()). The
+            // gate is in two places on purpose: this is presentation, and
+            // LATWAITT_Ajax_Handler::require_registry_ready() refuses the
+            // request as well.
+            $latwaitt_registry_ready = LATWAITT_String_Registry::is_ready();
             ?>
-            <fieldset class="latwaitt-retranslate-scope">
-                <legend class="latwaitt-field-label"><?php esc_html_e('What to replace:', 'latw-ai-translation-for-translatepress'); ?></legend>
-                <div class="latwaitt-retranslate-scope-options">
-                    <label class="latwaitt-choice latwaitt-choice-block">
-                        <input type="radio" name="latwaitt_retranslate_scope" value="machine" checked>
-                        <span class="latwaitt-choice-title"><?php esc_html_e('Machine translations only', 'latw-ai-translation-for-translatepress'); ?></span>
-                        <span class="latwaitt-choice-note"><?php esc_html_e('Translations you corrected by hand in the TranslatePress editor are kept.', 'latw-ai-translation-for-translatepress'); ?></span>
-                    </label>
-                    <label class="latwaitt-choice latwaitt-choice-block">
-                        <input type="radio" name="latwaitt_retranslate_scope" value="all">
-                        <span class="latwaitt-choice-title"><?php esc_html_e('Everything, from scratch', 'latw-ai-translation-for-translatepress'); ?></span>
-                        <span class="latwaitt-choice-note"><?php esc_html_e('Translations you corrected by hand are replaced too. There is no undo.', 'latw-ai-translation-for-translatepress'); ?></span>
-                    </label>
-                </div>
-            </fieldset>
+            <div class="latwaitt-field latwaitt-retranslate-scope">
+                <label for="latwaitt-retranslate-scope" class="latwaitt-field-label"><?php esc_html_e('What to replace:', 'latw-ai-translation-for-translatepress'); ?></label>
+                <select id="latwaitt-retranslate-scope" class="regular-text">
+                    <option value="machine" selected><?php esc_html_e('Machine translations only', 'latw-ai-translation-for-translatepress'); ?></option>
+                    <option value="keep_latw" <?php disabled(!$latwaitt_registry_ready); ?>><?php esc_html_e('Machine translations, except those made with LATW', 'latw-ai-translation-for-translatepress'); ?></option>
+                    <option value="all"><?php esc_html_e('Everything, from scratch', 'latw-ai-translation-for-translatepress'); ?></option>
+                </select>
+                <?php // One note per choice; admin.js shows the one for the selected option. ?>
+                <span class="latwaitt-choice-note latwaitt-retranslate-scope-note" data-scope="machine"><?php esc_html_e('Translations you corrected by hand in the TranslatePress editor are kept.', 'latw-ai-translation-for-translatepress'); ?></span>
+                <span class="latwaitt-choice-note latwaitt-retranslate-scope-note" data-scope="keep_latw" style="display: none;"><?php esc_html_e('Replaces translations from other engines and fills in what is missing. Text LATW has already translated stays as it is — on this page and on every other page that uses the same text. Hand corrections are kept.', 'latw-ai-translation-for-translatepress'); ?></span>
+                <span class="latwaitt-choice-note latwaitt-retranslate-scope-note" data-scope="all" style="display: none;"><?php esc_html_e('Translations you corrected by hand are replaced too. There is no undo.', 'latw-ai-translation-for-translatepress'); ?></span>
+                <?php if (!$latwaitt_registry_ready): ?>
+                <span class="latwaitt-choice-note"><?php esc_html_e('"Machine translations, except those made with LATW" is available in a few minutes: LATW is reading which translations it made earlier.', 'latw-ai-translation-for-translatepress'); ?></span>
+                <?php endif; ?>
+            </div>
             <div class="latwaitt-modal-step-1">
                 <p><?php esc_html_e('Select a content type:', 'latw-ai-translation-for-translatepress'); ?></p>
                 <div class="latwaitt-field">

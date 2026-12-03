@@ -422,6 +422,10 @@ class LATWAITT_Response_Checker {
      * Dispatch anything still pending, then poll the in-flight responses.
      */
     private function run_check() {
+        // Until it reports done: record what earlier jobs translated, so
+        // Translate Again can keep LATW's translations (is_ready()).
+        LATWAITT_String_Registry::backfill_step();
+
         LATWAITT()->queue->dispatch_pending_translations();
 
         $translations = LATWAITT_Database::get_translations_by_response_status(

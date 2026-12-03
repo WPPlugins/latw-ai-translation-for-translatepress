@@ -12,6 +12,18 @@ if (!defined('ABSPATH')) {
 class LATWAITT_AJAX_Handler {
 
     /**
+     * Page sizes the Translate Again modal offers. Anything else is 20.
+     */
+    const RETRANSLATE_PAGE_SIZES = array(20, 50, 100, 200);
+
+    /**
+     * Most posts the Translate Again modal's "select all that match" selects
+     * at once — the String Translation screen's BULK_LIMIT, for the same
+     * reason: a selection stays something a person can review.
+     */
+    const RETRANSLATE_SELECT_LIMIT = 1000;
+
+    /**
      * @var LATWAITT_Security
      */
     private $security;
@@ -165,6 +177,23 @@ class LATWAITT_AJAX_Handler {
      * ------------------------------------------------------------------ */
 
     /**
+     * Refuse Translate Again's "keep LATW translations" until the record of
+     * earlier LATW translations is complete.
+     *
+     * The screens disable the choice until then; this is the server-side
+     * half of that gate, because a request does not have to come from the
+     * rendered screen. Running the mode on a partial record would replace
+     * LATW translations it has not read yet.
+     *
+     * @throws Exception
+     */
+    private function require_registry_ready() {
+        if (!LATWAITT_String_Registry::is_ready()) {
+            throw new Exception(esc_html__('LATW is still reading which translations it made earlier. "Keep translations made with LATW" is available as soon as it has finished — usually within a few minutes.', 'latw-ai-translation-for-translatepress'));
+        }
+    }
+
+    /**
      * Enqueue post translations.
      */
     public function queue_translations() {
@@ -190,15 +219,21 @@ class LATWAITT_AJAX_Handler {
             // reported as complete, not re-sent.
             $force_full = isset($_POST['force_full']) && absint(wp_unslash($_POST['force_full'])) === 1;
             // Which Translate Again: 'machine' replaces machine translations
-            // and keeps hand corrections, 'all' replaces those too. Anything
-            // else — a missing field included — is 'machine': hand
-            // corrections are lost only when the request says so.
+            // and keeps hand corrections, 'keep_latw' keeps the ones LATW
+            // wrote as well, 'all' replaces everything. Anything else — a
+            // missing field included — is 'machine': hand corrections are
+            // lost only when the request says so.
             $again_scope      = isset($_POST['again_scope']) ? sanitize_key(wp_unslash($_POST['again_scope'])) : '';
             $keep_corrections = $force_full && $again_scope !== 'all';
+            $keep_latw        = $keep_corrections && $again_scope === 'keep_latw';
             // phpcs:enable WordPress.Security.NonceVerification.Missing
 
             if (empty($post_ids) || empty($target_languages)) {
                 throw new Exception(esc_html__('Invalid parameters', 'latw-ai-translation-for-translatepress'));
+            }
+
+            if ($keep_latw) {
+                $this->require_registry_ready();
             }
 
             $this->logger->info('queue_translations: request received', array(
@@ -206,6 +241,7 @@ class LATWAITT_AJAX_Handler {
                 'languages'        => count($target_languages),
                 'force_full'       => $force_full,
                 'keep_corrections' => $keep_corrections,
+                'keep_latw'        => $keep_latw,
             ));
 
             $queued_count     = 0;
@@ -232,7 +268,7 @@ class LATWAITT_AJAX_Handler {
                         continue;
                     }
 
-                    $queue_ids = LATWAITT_TRP_Service::dispatch_page_translation($post_id, $target_lang, $source_lang, 'on-demand', $force_full, $keep_corrections);
+                    $queue_ids = LATWAITT_TRP_Service::dispatch_page_translation($post_id, $target_lang, $source_lang, 'on-demand', $force_full, $keep_corrections, $keep_latw);
 
                     if (is_wp_error($queue_ids)) {
                         $code = $queue_ids->get_error_code();
@@ -263,7 +299,13 @@ class LATWAITT_AJAX_Handler {
                 // Translate Again keeping hand corrections finds nothing only
                 // when every string left is one: say that, not "complete".
                 wp_send_json_success(array(
-                    'message' => $keep_corrections
+                    'message' => $keep_latw
+                        ? sprintf(
+                            /* translators: %d: Number of translations in which every string was translated with LATW or corrected by hand */
+                            _n('%d translation has no machine translations to replace — every string in it was translated with LATW or corrected by hand, and those were kept.', '%d translations have no machine translations to replace — every string in them was translated with LATW or corrected by hand, and those were kept.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
+                            $up_to_date_count
+                        )
+                        : ($keep_corrections
                         ? sprintf(
                             /* translators: %d: Number of translations in which every string was corrected by hand */
                             _n('%d translation has no machine translations to replace — every string in it was corrected by hand, and those were kept.', '%d translations have no machine translations to replace — every string in them was corrected by hand, and those were kept.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
@@ -273,7 +315,7 @@ class LATWAITT_AJAX_Handler {
                             /* translators: %d: Number of translations that needed no update */
                             _n('%d translation was already complete — nothing was left to translate.', '%d translations were already complete — nothing was left to translate.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
                             $up_to_date_count
-                        ),
+                        )),
                     'queued_count'     => 0,
                     'up_to_date_count' => $up_to_date_count,
                     'errors'           => array_values(array_unique($errors)),
@@ -297,7 +339,13 @@ class LATWAITT_AJAX_Handler {
             );
 
             if ($up_to_date_count > 0) {
-                $message .= ' ' . ($keep_corrections
+                $message .= ' ' . ($keep_latw
+                    ? sprintf(
+                        /* translators: %d: Number of translations skipped because every string in them was translated with LATW or corrected by hand */
+                        _n('%d had only LATW translations and hand corrections, which were kept, and was skipped.', '%d had only LATW translations and hand corrections, which were kept, and were skipped.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
+                        $up_to_date_count
+                    )
+                    : ($keep_corrections
                     ? sprintf(
                         /* translators: %d: Number of translations skipped because every string in them was corrected by hand */
                         _n('%d had only hand corrections, which were kept, and was skipped.', '%d had only hand corrections, which were kept, and were skipped.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
@@ -307,7 +355,7 @@ class LATWAITT_AJAX_Handler {
                         /* translators: %d: Number of translations that needed no update */
                         _n('%d was already complete and was skipped.', '%d were already complete and were skipped.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
                         $up_to_date_count
-                    ));
+                    )));
             }
 
             $message = $this->with_cloud_job($message);
@@ -339,8 +387,11 @@ class LATWAITT_AJAX_Handler {
             // phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in authorize()
             $post_type = isset($_POST['post_type']) ? sanitize_text_field(wp_unslash($_POST['post_type'])) : '';
             $page      = isset($_POST['page']) ? max(1, intval($_POST['page'])) : 1;
-            $per_page  = isset($_POST['per_page']) ? max(1, min(100, intval($_POST['per_page']))) : 20;
+            $per_page  = isset($_POST['per_page']) ? intval($_POST['per_page']) : 20;
+            $per_page  = in_array($per_page, self::RETRANSLATE_PAGE_SIZES, true) ? $per_page : 20;
             $search    = isset($_POST['search']) ? sanitize_text_field(wp_unslash($_POST['search'])) : '';
+            // "Select all that match": every matching id instead of a page.
+            $ids_only  = isset($_POST['ids_only']) && absint(wp_unslash($_POST['ids_only'])) === 1;
             // phpcs:enable WordPress.Security.NonceVerification.Missing
 
             if ($post_type === '' || !LATWAITT_TRP_Service::is_translated_post_type($post_type)) {
@@ -351,6 +402,10 @@ class LATWAITT_AJAX_Handler {
 
             if (empty($target_languages)) {
                 throw new Exception(esc_html__('No target languages configured', 'latw-ai-translation-for-translatepress'));
+            }
+
+            if ($ids_only) {
+                wp_send_json_success(LATWAITT()->admin->get_translated_post_ids_for_modal($post_type, $target_languages, $search, self::RETRANSLATE_SELECT_LIMIT));
             }
 
             $result = LATWAITT()->admin->get_translated_posts_for_modal($post_type, $target_languages, $page, $per_page, $search);
@@ -375,8 +430,8 @@ class LATWAITT_AJAX_Handler {
      * every string the screen's filters match, read again here from those
      * filters, at most LATWAITT_String_Translator::BULK_LIMIT per request.
      * force_full and again_scope work as on the Pages screen: Translate Again
-     * replaces machine translations, and hand corrections too only with
-     * again_scope 'all'.
+     * replaces machine translations, keeps LATW's own with again_scope
+     * 'keep_latw', and replaces hand corrections too only with 'all'.
      */
     public function queue_string_translations() {
         try {
@@ -408,9 +463,16 @@ class LATWAITT_AJAX_Handler {
             $again_scope = isset($_POST['again_scope']) ? sanitize_key(wp_unslash($_POST['again_scope'])) : '';
             // phpcs:enable WordPress.Security.NonceVerification.Missing
 
-            $again_mode = $force_full
-                ? ($again_scope === 'all' ? LATWAITT_TRP_Service::MODE_AGAIN : LATWAITT_TRP_Service::MODE_AGAIN_MACHINE)
-                : '';
+            $again_mode = '';
+            if ($force_full) {
+                $again_mode = $again_scope === 'all'
+                    ? LATWAITT_TRP_Service::MODE_AGAIN
+                    : ($again_scope === 'keep_latw' ? LATWAITT_TRP_Service::MODE_AGAIN_KEEP_LATW : LATWAITT_TRP_Service::MODE_AGAIN_MACHINE);
+            }
+
+            if ($again_mode === LATWAITT_TRP_Service::MODE_AGAIN_KEEP_LATW) {
+                $this->require_registry_ready();
+            }
 
             $target_langs = array_values(array_unique($raw_langs));
             $string_ids   = array_values(array_unique(array_filter($string_ids)));

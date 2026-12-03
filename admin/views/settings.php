@@ -391,6 +391,19 @@ if (!isset($latwaitt_tabs[$latwaitt_current_tab])) {
                         <p class="description"><?php esc_html_e('The TranslatePress languages the Pages and String Translation screens translate into.', 'latw-ai-translation-for-translatepress'); ?></p>
                     </td>
                 </tr>
+                <tr>
+                    <th scope="row">
+                        <label for="latwaitt_translate_image_texts"><?php esc_html_e('Image Texts', 'latw-ai-translation-for-translatepress'); ?></label>
+                    </th>
+                    <td>
+                        <label>
+                            <input type="checkbox" name="<?php echo esc_attr(LATWAITT_Image_Strings::OPTION_WITH_PAGES); ?>" id="latwaitt_translate_image_texts" value="yes"
+                                   <?php checked(LATWAITT_Image_Strings::translate_with_pages()); ?>>
+                            <?php esc_html_e('Translate image texts together with the page', 'latw-ai-translation-for-translatepress'); ?>
+                        </label>
+                        <p class="description"><?php esc_html_e('The alt texts, captions and titles of a page\'s images — featured image, product gallery and the images in its content. Turn this off to translate pages without them, for example while you are still replacing images; you can translate them later on the String Translation screen with "Appears in: Images".', 'latw-ai-translation-for-translatepress'); ?></p>
+                    </td>
+                </tr>
                 <?php if (LATWAITT_Cloud_Connection::is_connected()): ?>
                 <?php // Set in LATW Cloud, and not posted from here, so a prompt stored by an extension is kept for after disconnecting. ?>
                 <tr>

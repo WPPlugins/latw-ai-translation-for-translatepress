@@ -39,6 +39,15 @@ if (file_exists(LATWAITT_PLUGIN_DIR . 'includes/class-latwaitt-database.php')) {
     }
 }
 
+// The record of which translations this plugin wrote. Only that record goes:
+// the translations themselves stay in TranslatePress's tables.
+if (file_exists(LATWAITT_PLUGIN_DIR . 'includes/class-latwaitt-string-registry.php')) {
+    require_once LATWAITT_PLUGIN_DIR . 'includes/class-latwaitt-string-registry.php';
+    if (class_exists('LATWAITT_String_Registry')) {
+        LATWAITT_String_Registry::drop_table();
+    }
+}
+
 $latwaitt_options = array(
     // Engine choice and each engine's credentials and model.
     'latwaitt_llm_provider',
@@ -72,6 +81,8 @@ $latwaitt_options = array(
     'latwaitt_cron_idle',
     'latwaitt_db_version',
     'latwaitt_db_schema',
+    'latwaitt_registry_backfill',
+    'latwaitt_translate_image_texts',
 
     // LATW Cloud connection (secret included). Pairing transients, replay
     // nonces and the cached coverage expire on their own.

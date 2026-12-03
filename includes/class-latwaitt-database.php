@@ -20,7 +20,7 @@ class LATWAITT_Database
      * ensure_indexes(), so the change reaches sites already on this plugin
      * version too.
      */
-    const SCHEMA_VERSION = 1;
+    const SCHEMA_VERSION = 2;
 
     /**
      * SCHEMA_VERSION|LATWAITT_VERSION of the last schema pass that completed.
@@ -123,6 +123,10 @@ class LATWAITT_Database
 
         require_once ABSPATH . 'wp-admin/includes/upgrade.php';
         dbDelta($sql);
+
+        // Which TranslatePress translations this plugin wrote — what Translate
+        // Again's "keep LATW translations" reads (LATWAITT_String_Registry).
+        dbDelta(LATWAITT_String_Registry::create_table_sql($charset_collate));
 
         // Save database version
         update_option('latwaitt_db_version', LATWAITT_VERSION);
@@ -716,7 +720,7 @@ class LATWAITT_Database
             return;
         }
 
-        if (!self::table_exists()) {
+        if (!self::table_exists() || !LATWAITT_String_Registry::table_exists()) {
             self::create_tables();
         }
 

@@ -268,6 +268,7 @@ class LATWAITT_Settings {
             'latwaitt_manual_check_responses',
             'latwaitt_editor_button_enabled',
             'latwaitt_engine_model',
+            LATWAITT_Image_Strings::OPTION_WITH_PAGES,
         );
 
         foreach ($text_options as $option) {
@@ -506,6 +507,9 @@ class LATWAITT_Settings {
 
             update_option('latwaitt_editor_button_enabled', isset($_POST['latwaitt_editor_button_enabled']) ? 'yes' : 'no');
             $touched[] = 'latwaitt_editor_button_enabled';
+
+            update_option(LATWAITT_Image_Strings::OPTION_WITH_PAGES, isset($_POST[LATWAITT_Image_Strings::OPTION_WITH_PAGES]) ? 'yes' : 'no');
+            $touched[] = LATWAITT_Image_Strings::OPTION_WITH_PAGES;
 
             // Only a value the select offered: the same catalogue the
             // TranslatePress settings box validates against.

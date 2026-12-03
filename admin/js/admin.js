@@ -260,12 +260,13 @@
 
         /**
          * Which "Translate Again" the modal is set to: 'machine' replaces
-         * machine translations and keeps hand corrections, 'all' replaces
-         * every string. Sent as again_scope; the handler reads anything but
-         * 'all' as 'machine'.
+         * machine translations and keeps hand corrections, 'keep_latw' keeps
+         * the ones LATW made as well, 'all' replaces every string. Sent as
+         * again_scope; the handler reads anything else as 'machine'.
          */
         function retranslateScope() {
-            return $('input[name="latwaitt_retranslate_scope"]:checked').val() === 'all' ? 'all' : 'machine';
+            var value = $('#latwaitt-retranslate-scope').val();
+            return value === 'all' || value === 'keep_latw' ? value : 'machine';
         }
 
         /**
@@ -274,9 +275,12 @@
          * its "Translate Selected" alike.
          */
         function confirmTranslateAgain(count, $button) {
-            var text = retranslateScope() === 'all'
+            var scope = retranslateScope();
+            var text = scope === 'all'
                 ? latwaittText('againConfirm', 'Translate %d page(s) again from scratch? Every string of the page is replaced in the selected languages, including translations you corrected by hand.')
-                : latwaittText('againConfirmMachine', 'Translate %d page(s) again? Every machine translation of the page is replaced in the selected languages. Translations you corrected by hand are kept.');
+                : (scope === 'keep_latw'
+                    ? latwaittText('againConfirmKeepLatw', 'Translate %d page(s) again? Machine translations of the page are replaced in the selected languages, except the ones made with LATW. Translations you corrected by hand are kept.')
+                    : latwaittText('againConfirmMachine', 'Translate %d page(s) again? Every machine translation of the page is replaced in the selected languages. Translations you corrected by hand are kept.'));
 
             return latwaittAsk(text.replace('%d', count), $button);
         }
@@ -468,6 +472,28 @@
         var latwaittRetranslatePerPage = 20;
         var latwaittRetranslateSearch = '';
         var latwaittRetranslateSearchTimer = null;
+        // Page sizes the handler accepts (RETRANSLATE_PAGE_SIZES).
+        var latwaittRetranslatePageSizes = [20, 50, 100, 200];
+        // Posts per "Translate Selected" request: a long selection is sent in
+        // slices, so no single request has to queue hundreds of pages.
+        var latwaittRetranslateSendChunk = 10;
+
+        /*
+         * The selection survives paging and searching: the checkboxes are
+         * re-rendered on every page, so what is ticked lives here.
+         * selected: post id => true. langs: post id => the languages ticked
+         * for it when last seen. A post selected through "select all that
+         * match" and never shown has no entry in langs.
+         */
+        var latwaittRetranslateSelection = { selected: {}, langs: {}, total: 0 };
+
+        function resetRetranslateSelection() {
+            latwaittRetranslateSelection = { selected: {}, langs: {}, total: 0 };
+        }
+
+        function retranslateSelectedIds() {
+            return Object.keys(latwaittRetranslateSelection.selected);
+        }
 
         // Open modal
         $('#latwaitt-translate-again-btn').on('click', function() {
@@ -476,7 +502,16 @@
             $latwaittRetranslateStep2.hide();
             $('#latwaitt-retranslate-post-type').val('');
             // Every opening starts from the choice that keeps hand corrections.
-            $('input[name="latwaitt_retranslate_scope"][value="machine"]').prop('checked', true);
+            $('#latwaitt-retranslate-scope').val('machine').trigger('change');
+            resetRetranslateSelection();
+        });
+
+        // The note under "What to replace" follows the selected choice.
+        $('#latwaitt-retranslate-scope').on('change', function() {
+            var scope = $(this).val();
+            $('.latwaitt-retranslate-scope-note').each(function() {
+                $(this).toggle($(this).attr('data-scope') === scope);
+            });
         });
 
         // Close modal
@@ -500,6 +535,7 @@
             latwaittRetranslatePostType = postType;
             latwaittRetranslatePage = 1;
             latwaittRetranslateSearch = '';
+            resetRetranslateSelection();
             loadTranslatedPosts($(this));
         });
 
@@ -511,6 +547,7 @@
             var html = '<div class="latwaitt-modal-search">';
             html += '<input type="search" id="latwaitt-retranslate-search-input" placeholder="' + escapeHtml(latwaittText('searchPages', 'Search pages…')) + '" value="' + escapeHtml(latwaittRetranslateSearch) + '">';
             html += '</div>';
+            html += '<div class="latwaitt-retranslate-selection" style="display:none;"></div>';
 
             if (!posts || posts.length === 0) {
                 html += '<p>' + escapeHtml(latwaittRetranslateSearch
@@ -575,8 +612,79 @@
             html += '</tbody></table>';
             $container.html(html);
 
+            latwaittRetranslateSelection.total = data.total || 0;
+
             renderRetranslatePagination(data, $container);
+            applyRetranslateSelection($container);
             attachRetranslateSearchHandler();
+        }
+
+        /**
+         * Tick the rows of this page that are in the selection, and refresh
+         * the selection bar. The checkbox column comes from an extension
+         * (latwaitt:retranslate-row); without one there is nothing to tick.
+         */
+        function applyRetranslateSelection($container) {
+            var $boxes = $container.find('.latwaitt-retranslate-select-post');
+
+            $boxes.each(function() {
+                $(this).prop('checked', latwaittRetranslateSelection.selected[String($(this).val())] === true);
+            });
+
+            $('#latwaitt-retranslate-select-all').prop('checked', $boxes.length > 0 && $boxes.length === $boxes.filter(':checked').length);
+
+            renderRetranslateSelectionBar($container);
+        }
+
+        /**
+         * "N selected · Select all M that match · Clear selection".
+         */
+        function renderRetranslateSelectionBar($container) {
+            var $bar = $container.find('.latwaitt-retranslate-selection');
+            if (!$bar.length) {
+                return;
+            }
+
+            if (!$container.find('.latwaitt-retranslate-select-post').length) {
+                $bar.hide().empty();
+                return;
+            }
+
+            var count = retranslateSelectedIds().length;
+            var total = latwaittRetranslateSelection.total;
+            var html  = '';
+
+            if (count > 0) {
+                html += '<strong>' + escapeHtml(latwaittText('pagesSelected', '%d page(s) selected').replace('%d', count)) + '</strong> ';
+            }
+            if (total > count) {
+                html += '<button type="button" class="button-link latwaitt-retranslate-select-matching">' + escapeHtml(latwaittText('selectAllMatching', 'Select all %d matching pages').replace('%d', total)) + '</button> ';
+            }
+            if (count > 0) {
+                html += '<button type="button" class="button-link latwaitt-retranslate-clear-selection">' + escapeHtml(latwaittText('clearSelection', 'Clear selection')) + '</button>';
+            }
+
+            if (html === '') {
+                $bar.hide().empty();
+            } else {
+                $bar.html(html).css('display', 'flex');
+            }
+        }
+
+        /** The languages ticked for a post on the current page. */
+        function rememberRetranslateLangs(postId) {
+            latwaittRetranslateSelection.langs[String(postId)] = getSelectedRetranslationLanguagesForPost(postId);
+        }
+
+        function setRetranslateSelected(postId, selected) {
+            var key = String(postId);
+            if (selected) {
+                latwaittRetranslateSelection.selected[key] = true;
+                rememberRetranslateLangs(key);
+            } else {
+                delete latwaittRetranslateSelection.selected[key];
+                delete latwaittRetranslateSelection.langs[key];
+            }
         }
 
         function loadTranslatedPosts($loadBtn) {
@@ -627,6 +735,12 @@
             var end   = Math.min(page * perPageVal, total);
 
             var html = '<div class="latwaitt-modal-pages">';
+            html += '<label class="screen-reader-text" for="latwaitt-retranslate-per-page">' + escapeHtml(latwaittText('itemsPerPage', 'Items per page')) + '</label>';
+            html += '<select id="latwaitt-retranslate-per-page" class="latwaitt-retranslate-per-page">';
+            $.each(latwaittRetranslatePageSizes, function(i, size) {
+                html += '<option value="' + size + '"' + (size === latwaittRetranslatePerPage ? ' selected' : '') + '>' + escapeHtml(latwaittText('perPage', '%d / page').replace('%d', size)) + '</option>';
+            });
+            html += '</select>';
             html += '<span class="latwaitt-modal-pages-info">Showing ' + start + '–' + end + ' of ' + total + '</span>';
             html += '<button type="button" class="button latwaitt-retranslate-page-btn" data-page="' + (page - 1) + '"' + (page <= 1 ? ' disabled' : '') + '>&laquo; Prev</button>';
 
@@ -645,6 +759,14 @@
                 var newPage = parseInt($(this).data('page'), 10);
                 if (newPage < 1 || newPage > totalPages) return;
                 latwaittRetranslatePage = newPage;
+                loadTranslatedPosts(null);
+            });
+
+            $container.find('.latwaitt-retranslate-per-page').on('change', function() {
+                var size = parseInt($(this).val(), 10);
+                if (latwaittRetranslatePageSizes.indexOf(size) === -1) return;
+                latwaittRetranslatePerPage = size;
+                latwaittRetranslatePage = 1;
                 loadTranslatedPosts(null);
             });
         }
@@ -669,6 +791,9 @@
             var postId = $(this).data('post-id');
             var checked = $(this).is(':checked');
             $('.latwaitt-retranslate-select-lang[data-post-id="' + postId + '"]').not(':disabled').prop('checked', checked);
+            if (latwaittRetranslateSelection.selected[String(postId)]) {
+                rememberRetranslateLangs(postId);
+            }
         });
 
         $latwaittRetranslateRows.on('change', '.latwaitt-retranslate-select-lang', function() {
@@ -676,6 +801,75 @@
             var $langs = $('.latwaitt-retranslate-select-lang[data-post-id="' + postId + '"]').not(':disabled');
             var allChecked = $langs.length > 0 && $langs.length === $langs.filter(':checked').length;
             $('.latwaitt-retranslate-select-all-langs[data-post-id="' + postId + '"]').prop('checked', allChecked);
+            if (latwaittRetranslateSelection.selected[String(postId)]) {
+                rememberRetranslateLangs(postId);
+            }
+        });
+
+        // One row ticked or unticked: kept in the selection across pages.
+        $latwaittRetranslateRows.on('change', '.latwaitt-retranslate-select-post', function() {
+            setRetranslateSelected($(this).val(), $(this).is(':checked'));
+            var $boxes = $latwaittRetranslateRows.find('.latwaitt-retranslate-select-post');
+            $('#latwaitt-retranslate-select-all').prop('checked', $boxes.length > 0 && $boxes.length === $boxes.filter(':checked').length);
+            renderRetranslateSelectionBar($latwaittRetranslateRows);
+        });
+
+        // "Select all that match": every post this search lists, on every
+        // page, up to the handler's RETRANSLATE_SELECT_LIMIT.
+        $latwaittRetranslateRows.on('click', '.latwaitt-retranslate-select-matching', function() {
+            var $link = $(this);
+            $link.prop('disabled', true);
+
+            $.ajax({
+                url: latwaittAdmin.ajax_url,
+                type: 'POST',
+                data: {
+                    action: 'latwaitt_get_translated_posts',
+                    post_type: latwaittRetranslatePostType,
+                    search: latwaittRetranslateSearch,
+                    ids_only: 1,
+                    _wpnonce: latwaittAdmin.nonce
+                },
+                success: function(response) {
+                    if (!response.success) {
+                        latwaittNotice(latwaittResponseMessage(response, 'loadFailed', 'The pages could not be loaded.'), 'error', $link);
+                        $link.prop('disabled', false);
+                        return;
+                    }
+
+                    $.each(response.data.ids || [], function(i, id) {
+                        latwaittRetranslateSelection.selected[String(id)] = true;
+                    });
+                    // The rows on this page keep the languages ticked on them.
+                    $latwaittRetranslateRows.find('.latwaitt-retranslate-select-post').each(function() {
+                        setRetranslateSelected($(this).val(), true);
+                    });
+
+                    var selected = (response.data.ids || []).length;
+                    if (response.data.total > selected) {
+                        latwaittNotice(
+                            latwaittText('selectedLimit', 'Only the first %1$d of %2$d matching pages were selected.')
+                                .replace('%1$d', selected)
+                                .replace('%2$d', response.data.total),
+                            'warning',
+                            $latwaittRetranslateRows
+                        );
+                    }
+
+                    applyRetranslateSelection($latwaittRetranslateRows);
+                },
+                error: function(xhr, status, error) {
+                    latwaittNotice(latwaittRequestFailed(error, status), 'error', $link);
+                    $link.prop('disabled', false);
+                }
+            });
+        });
+
+        $latwaittRetranslateRows.on('click', '.latwaitt-retranslate-clear-selection', function() {
+            var total = latwaittRetranslateSelection.total;
+            resetRetranslateSelection();
+            latwaittRetranslateSelection.total = total;
+            applyRetranslateSelection($latwaittRetranslateRows);
         });
 
         function getSelectedRetranslationLanguagesForPost(postId) {
@@ -742,29 +936,37 @@
             });
         }
 
-        // Select every listed row
+        // Select every row of this page (the selection on other pages stays)
         $latwaittRetranslateRows.on('change', '#latwaitt-retranslate-select-all', function() {
             var checked = $(this).is(':checked');
-            $('.latwaitt-retranslate-select-post').prop('checked', checked);
+            $latwaittRetranslateRows.find('.latwaitt-retranslate-select-post').each(function() {
+                $(this).prop('checked', checked);
+                setRetranslateSelected($(this).val(), checked);
+            });
+            renderRetranslateSelectionBar($latwaittRetranslateRows);
         });
 
-        // Translate everything selected at once, reusing the same dispatcher
-        // the main table's "Translate Selected" uses.
+        // Translate everything selected, on this page and on the others.
         $('#latwaitt-retranslate-selected').on('click', function() {
             var $button = $(this);
-            var $selected = $('.latwaitt-retranslate-select-post:checked');
+            var ids = retranslateSelectedIds();
 
-            if ($selected.length === 0) {
+            if (ids.length === 0) {
                 latwaittNotice(latwaittText('selectPage', 'Select at least one page to translate.'), 'warning', $button);
                 return;
             }
 
-            var ids = [];
+            // The rows on this page may have changed since they were ticked.
+            $latwaittRetranslateRows.find('.latwaitt-retranslate-select-post:checked').each(function() {
+                rememberRetranslateLangs($(this).val());
+            });
+
+            // As before paging existed: the union of the languages ticked for
+            // the selected pages goes to every one of them. A page selected
+            // through "select all that match" and never shown adds none.
             var allSelectedLangs = [];
-            $selected.each(function() {
-                var id = $(this).val();
-                ids.push(id);
-                $.each(getSelectedRetranslationLanguagesForPost(id), function(i, lang) {
+            $.each(ids, function(i, id) {
+                $.each(latwaittRetranslateSelection.langs[id] || [], function(j, lang) {
                     if (allSelectedLangs.indexOf(lang) === -1) {
                         allSelectedLangs.push(lang);
                     }
@@ -780,10 +982,115 @@
 
             confirmTranslateAgain(ids.length, $button).then(function(ok) {
                 if (ok) {
-                    queueTranslations(ids, allSelectedLangs, $button, true, scope);
+                    queueRetranslationBatch(ids, allSelectedLangs, $button, scope);
                 }
             });
         });
+
+        /**
+         * Queue a Translate Again selection in slices of
+         * latwaittRetranslateSendChunk pages, one request after the other,
+         * and report once at the end. A slice that fails does not stop the
+         * rest; its message is shown with the summary.
+         */
+        function queueRetranslationBatch(ids, targetLanguages, $button, againScope) {
+            var originalHtml = $button.html();
+            var chunks = [];
+            for (var i = 0; i < ids.length; i += latwaittRetranslateSendChunk) {
+                chunks.push(ids.slice(i, i + latwaittRetranslateSendChunk));
+            }
+
+            var queued = 0;
+            var skipped = 0;
+            var sent = 0;
+            var messages = [];
+            var errors = [];
+            // Pages whose slice was accepted; a failed slice stays selected
+            // so it can be sent again.
+            var done = [];
+
+            $button.prop('disabled', true);
+
+            function progress() {
+                $button.text(latwaittText('queueingProgress', 'Queueing %1$d of %2$d…')
+                    .replace('%1$d', Math.min(sent, ids.length))
+                    .replace('%2$d', ids.length));
+            }
+
+            function finish() {
+                $button.prop('disabled', false).html(originalHtml);
+
+                var text;
+                if (chunks.length === 1) {
+                    text = messages.concat(errors).join(' ');
+                } else {
+                    text = latwaittText('batchQueued', '%1$d translation(s) added to the queue. %2$d had nothing to replace and were skipped.')
+                        .replace('%1$d', queued)
+                        .replace('%2$d', skipped);
+                    if (errors.length) {
+                        text += ' ' + errors.join(' ');
+                    }
+                }
+
+                latwaittNotice(text || latwaittText('queued', 'Queued'), errors.length && queued === 0 ? 'error' : (errors.length ? 'warning' : 'success'), $button);
+
+                if (queued > 0) {
+                    latwaittRefreshQueue();
+                }
+
+                // What was sent is no longer selected; this page shows it queued.
+                $.each(done, function(k, id) {
+                    delete latwaittRetranslateSelection.selected[id];
+                    delete latwaittRetranslateSelection.langs[id];
+                    $('.latwaitt-retranslate-select-lang[data-post-id="' + id + '"], .latwaitt-retranslate-select-all-langs[data-post-id="' + id + '"]').prop('disabled', true);
+                });
+                applyRetranslateSelection($latwaittRetranslateRows);
+            }
+
+            function next() {
+                if (chunks.length === 0) {
+                    finish();
+                    return;
+                }
+
+                var chunk = chunks.shift();
+                progress();
+
+                $.ajax({
+                    url: latwaittAdmin.ajax_url,
+                    type: 'POST',
+                    data: {
+                        action: 'latwaitt_queue_translations',
+                        post_ids: chunk,
+                        target_languages: targetLanguages,
+                        force_full: 1,
+                        again_scope: againScope,
+                        _wpnonce: latwaittAdmin.nonce
+                    },
+                    success: function(response) {
+                        sent += chunk.length;
+                        if (response.success) {
+                            done = done.concat(chunk);
+                            queued += parseInt(response.data.queued_count, 10) || 0;
+                            skipped += parseInt(response.data.up_to_date_count, 10) || 0;
+                            if (response.data.message) {
+                                messages.push(response.data.message);
+                            }
+                        } else {
+                            errors.push(latwaittResponseMessage(response, 'queueFailed', 'The translation could not be queued.'));
+                        }
+                        next();
+                    },
+                    error: function(xhr, status, error) {
+                        sent += chunk.length;
+                        errors.push(latwaittRequestFailed(error, status));
+                        next();
+                    }
+                });
+            }
+
+            next();
+        }
 
         // Back button
         $('#latwaitt-retranslate-back').on('click', function() {
@@ -843,14 +1150,16 @@
                 return;
             }
 
-            // '' fills in missing translations; 'machine' and 'all' are
-            // Translate Again, sent as on the Pages screen.
+            // '' fills in missing translations; 'machine', 'keep_latw' and
+            // 'all' are Translate Again, sent as on the Pages screen.
             var mode = $('#latwaitt-strings-mode').val() || '';
             var count = selectAll ? parseInt($matching.attr('data-total'), 10) || stringIds.length : stringIds.length;
 
             var ask;
             if (mode === 'all') {
                 ask = latwaittAsk(latwaittText('stringsAgainConfirm', 'Translate %d string(s) again from scratch? Every translation they have is replaced in the selected languages, including translations you corrected by hand and, for theme and plugin strings, translations from language files. There is no undo.').replace('%d', count), $btn, { danger: true });
+            } else if (mode === 'keep_latw') {
+                ask = latwaittAsk(latwaittText('stringsAgainConfirmKeepLatw', 'Translate %d string(s) again? Their machine translations are replaced in the selected languages, except the ones made with LATW. Translations you corrected by hand are kept.').replace('%d', count), $btn);
             } else if (mode === 'machine') {
                 ask = latwaittAsk(latwaittText('stringsAgainConfirmMachine', 'Translate %d string(s) again? Their machine translations are replaced in the selected languages. Translations you corrected by hand are kept.').replace('%d', count), $btn);
             } else if (selectAll) {

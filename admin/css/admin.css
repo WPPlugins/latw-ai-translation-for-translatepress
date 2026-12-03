@@ -548,29 +548,7 @@
     font-size: 13px;
     color: var(--lt-muted);
 }
-/* Translate Again: what to replace. */
-.latwaitt-retranslate-scope {
-    margin: 0 0 20px;
-    padding: 0;
-    border: 0;
-}
-.latwaitt-retranslate-scope legend {
-    margin-bottom: 8px;
-    padding: 0;
-}
-.latwaitt-retranslate-scope-options {
-    display: grid;
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-    gap: 8px;
-}
-.latwaitt-ui .latwaitt-modal .latwaitt-retranslate-scope-options .latwaitt-choice-block {
-    margin-bottom: 0;
-}
-@media (max-width: 600px) {
-    .latwaitt-retranslate-scope-options {
-        grid-template-columns: 1fr;
-    }
-}
+/* Translate Again: what to replace — a select (sized by .latwaitt-field select), its note below. */
 .latwaitt-field {
     display: grid;
     gap: 6px;
@@ -2270,6 +2248,17 @@ body.latwaitt-ui .wrap .button .dashicons {
 }
 #latwaitt-retranslate-posts-container .wp-list-table {
     margin-top: 0;
+}
+.latwaitt-retranslate-selection {
+    display: flex;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 12px;
+    margin-bottom: 10px;
+    font-size: 13px;
+}
+.latwaitt-ui .latwaitt-modal .latwaitt-retranslate-per-page {
+    margin-right: 8px;
 }
 .latwaitt-history-modal-body {
     margin: 0;

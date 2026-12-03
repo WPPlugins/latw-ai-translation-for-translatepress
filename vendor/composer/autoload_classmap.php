@@ -39,6 +39,7 @@ return array(
     'LATWAITT_Security' => $baseDir . '/includes/class-latwaitt-security.php',
     'LATWAITT_Settings' => $baseDir . '/admin/class-latwaitt-settings.php',
     'LATWAITT_Short_Description_Strings' => $baseDir . '/includes/class-latwaitt-short-description-strings.php',
+    'LATWAITT_String_Registry' => $baseDir . '/includes/class-latwaitt-string-registry.php',
     'LATWAITT_String_Translator' => $baseDir . '/includes/class-latwaitt-string-translator.php',
     'LATWAITT_TRP_Editor' => $baseDir . '/includes/class-latwaitt-trp-editor.php',
     'LATWAITT_TRP_Service' => $baseDir . '/includes/class-latwaitt-trp-service.php',

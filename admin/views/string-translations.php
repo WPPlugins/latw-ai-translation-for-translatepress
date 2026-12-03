@@ -224,6 +224,8 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                 <select id="latwaitt-strings-mode">
                     <option value=""><?php esc_html_e('Missing translations only', 'latw-ai-translation-for-translatepress'); ?></option>
                     <option value="machine"><?php esc_html_e('Translate again: machine translations only', 'latw-ai-translation-for-translatepress'); ?></option>
+                    <?php // Disabled until LATW has read its earlier translations; LATWAITT_Ajax_Handler refuses it until then too. ?>
+                    <option value="keep_latw" <?php disabled(!LATWAITT_String_Registry::is_ready()); ?>><?php esc_html_e('Translate again: machine translations, except those made with LATW', 'latw-ai-translation-for-translatepress'); ?></option>
                     <option value="all"><?php esc_html_e('Translate again: everything, from scratch', 'latw-ai-translation-for-translatepress'); ?></option>
                 </select>
                 <button type="button" class="button button-primary" id="latwaitt-translate-strings-btn">

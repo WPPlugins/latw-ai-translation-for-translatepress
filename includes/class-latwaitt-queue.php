@@ -60,11 +60,13 @@ class LATWAITT_Queue {
      * The stored source map is keyed by dictionary/gettext row id; the model
      * must answer with the very same keys.
      *
-     * Right before sending, the payload is narrowed twice: to the rows that
-     * are still untranslated (TranslatePress may have translated some itself
-     * while the job waited), and to the rows whose TranslatePress lock this
-     * process wins — a visitor's page load translating the same strings with
-     * our engine holds them, and they are not paid for twice.
+     * Right before sending, the payload is narrowed three times: to the rows
+     * that are still untranslated (TranslatePress may have translated some
+     * itself while the job waited), to the rows no other job has out at the
+     * engine right now (self::drop_in_flight()), and to the rows whose
+     * TranslatePress lock this process wins — a visitor's page load
+     * translating the same strings with our engine holds them, and they are
+     * not paid for twice.
      */
     private function submit_background_job($translation_id, $source_lang, $target_lang) {
         try {
@@ -89,6 +91,7 @@ class LATWAITT_Queue {
 
             $queued_count = count($payload);
             $payload      = LATWAITT_TRP_Service::filter_still_pending($translation, $payload);
+            $payload      = $this->drop_in_flight($translation, $payload);
 
             list($lock_context, $lock_source) = LATWAITT_TRP_Service::lock_scope_for_row($translation);
             $claim      = LATWAITT_TRP_Service::claim_locks($payload, $target_lang, $lock_source, $lock_context);
@@ -152,6 +155,83 @@ class LATWAITT_Queue {
         } catch (Exception $e) {
             $this->fail($translation_id, $e->getMessage());
         }
+    }
+
+    /**
+     * The payload less the strings another job has out at the engine.
+     *
+     * TranslatePress keeps one translation per string and language for the
+     * whole site, so products that share a paragraph share its row. In a
+     * batch, every job queued for such a product carries that row, and the
+     * TranslatePress locks claimed at submit time expire long before a
+     * background job comes back — without this, the paragraph would be paid
+     * for once per job. One job translating it is enough: its answer is
+     * written onto the row every one of them shares.
+     *
+     * "Out at the engine" is a row with a response id that has not finished:
+     * submitted and not yet completed, failed or cancelled. A job that fails
+     * is retried (LATWAITT_Response_Checker::MAX_RETRIES); if it fails for
+     * good, the strings it carried stay untranslated and the next job for
+     * that page picks them up. Rows that are only queued count for nothing —
+     * the first of them to be sent takes the string.
+     *
+     * Dictionary jobs (pages and String Translation batches) share a table
+     * and are compared with each other; gettext jobs with gettext jobs.
+     *
+     * @param array $translation Queue row being sent.
+     * @param array $payload     row id => text.
+     * @return array
+     */
+    private function drop_in_flight(array $translation, array $payload) {
+        global $wpdb;
+
+        if (empty($payload)) {
+            return $payload;
+        }
+
+        $element_type = isset($translation['element_type']) ? (string) $translation['element_type'] : 'trp_page_job';
+        $types        = $element_type === 'trp_gettext_job' ? array('trp_gettext_job') : array('trp_page_job', 'trp_string_job');
+        $placeholders = implode(', ', array_fill(0, count($types), '%s'));
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only
+        $sql = "SELECT source_strings_json FROM %i
+                WHERE id <> %d
+                  AND target_lang = %s
+                  AND element_type IN ({$placeholders})
+                  AND response_id IS NOT NULL
+                  AND status NOT IN ('completed', 'failed', 'cancelled')";
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- own table, values bound through prepare(), read right before sending
+        $rows = $wpdb->get_col($wpdb->prepare($sql, array_merge(
+            array(LATWAITT_Database::get_table_name(), (int) $translation['id'], (string) $translation['target_lang']),
+            $types
+        )));
+
+        if (empty($rows)) {
+            return $payload;
+        }
+
+        $busy = array();
+        foreach ($rows as $json) {
+            $decoded = json_decode((string) $json, true);
+            if (!is_array($decoded)) {
+                continue;
+            }
+            foreach (array_keys($decoded) as $row_id) {
+                $busy[(string) $row_id] = true;
+            }
+        }
+
+        $left = array_diff_key($payload, $busy);
+
+        if (count($left) < count($payload)) {
+            $this->logger->info('strings another job is translating right now were left out', array(
+                'translation_id' => (int) $translation['id'],
+                'left_out'       => count($payload) - count($left),
+            ));
+        }
+
+        return $left;
     }
 
     /**

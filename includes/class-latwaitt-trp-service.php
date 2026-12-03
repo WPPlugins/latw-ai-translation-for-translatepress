@@ -30,7 +30,8 @@
  *
  * Two exceptions widen them, each on someone's explicit request: Translate
  * Again replaces the rows of a page that already have a translation — the
- * machine translations only (MODE_AGAIN_MACHINE), or every row, hand
+ * machine translations only (MODE_AGAIN_MACHINE), the machine translations
+ * this plugin did not write (MODE_AGAIN_KEEP_LATW), or every row, hand
  * corrections included (MODE_AGAIN) — and save_corrections() writes
  * HUMAN_REVIEWED (2) onto the individual strings it is given.
  *
@@ -89,6 +90,22 @@ class LATWAITT_TRP_Service {
      * is_again_row() deliberately does not match.
      */
     const MODE_AGAIN_MACHINE = 'again-machine';
+
+    /**
+     * "Translate Again", keeping LATW's translations: as MODE_AGAIN_MACHINE,
+     * less every string whose current translation this plugin wrote
+     * (LATWAITT_String_Registry). Replaces the machine translations of other
+     * engines and the strings still untranslated; what a LATW job translated
+     * — on this page or on any other that shares the string — stays.
+     *
+     * The registry is read three times: when the job is queued, right before
+     * it is sent (a job of the same batch may have translated a shared string
+     * meanwhile) and when its answer is saved (one may have done so while it
+     * was out). Carried as the `-again-keep-latw` suffix, which neither
+     * is_again_row() nor is_again_machine_row() matches: every guard that
+     * protects a hand correction applies.
+     */
+    const MODE_AGAIN_KEEP_LATW = 'again-keep-latw';
 
     /**
      * How many already-translated strings of a page go to the model as
@@ -745,8 +762,14 @@ class LATWAITT_TRP_Service {
      * @return array<int,string> original id => text, short description first.
      */
     public static function extra_page_originals($post_id) {
-        return LATWAITT_Short_Description_Strings::originals_for_post($post_id)
-            + LATWAITT_Image_Strings::originals_for_post($post_id);
+        $originals = LATWAITT_Short_Description_Strings::originals_for_post($post_id);
+
+        // Settings → Translation → Image Texts.
+        if (LATWAITT_Image_Strings::translate_with_pages()) {
+            $originals += LATWAITT_Image_Strings::originals_for_post($post_id);
+        }
+
+        return $originals;
     }
 
     /**
@@ -954,6 +977,10 @@ class LATWAITT_TRP_Service {
      *     @type bool   $has_translation   Only posts with at least one
      *                                     translated string in some target
      *                                     language — what Translate Again lists.
+     *     @type bool   $ids_only          Return each item as its id only,
+     *                                     without counting its strings — the
+     *                                     Translate Again modal's "select all
+     *                                     that match".
      * }
      * @param int      $paged
      * @param int      $per_page
@@ -976,6 +1003,7 @@ class LATWAITT_TRP_Service {
             'changed_only'      => false,
             'has_translation'   => false,
             'include_unseen'    => false,
+            'ids_only'          => false,
         ));
 
         $paged    = max(1, (int) $paged);
@@ -1197,6 +1225,21 @@ class LATWAITT_TRP_Service {
             return (int) $row['id'];
         }, (array) $rows);
 
+        if (!empty($filters['ids_only'])) {
+            $items = array();
+            foreach ($post_ids as $post_id) {
+                $items[$post_id] = array('id' => $post_id);
+            }
+
+            return array(
+                'items'        => $items,
+                'total'        => $total,
+                'total_pages'  => (int) ceil($total / $per_page),
+                'current_page' => $paged,
+                'per_page'     => $per_page,
+            );
+        }
+
         $counts = array();
         $done   = array();
         foreach ($target_langs as $lang) {
@@ -1372,9 +1415,15 @@ class LATWAITT_TRP_Service {
      *                                 machine translations and leave hand
      *                                 corrections (self::MODE_AGAIN_MACHINE).
      *                                 Ignored without $force_full.
+     * @param bool   $keep_latw        With $force_full and $keep_corrections:
+     *                                 leave the strings LATW translated too
+     *                                 (self::MODE_AGAIN_KEEP_LATW). Ignored
+     *                                 otherwise. Added in 1.2.4 at the end of
+     *                                 the list, so the add-on's calls keep
+     *                                 their meaning.
      * @return int[]|WP_Error Queue row ids that were created.
      */
-    public static function dispatch_page_translation($post_id, $target_lang, $source_lang = '', $translation_type = 'on-demand', $force_full = false, $keep_corrections = false) {
+    public static function dispatch_page_translation($post_id, $target_lang, $source_lang = '', $translation_type = 'on-demand', $force_full = false, $keep_corrections = false, $keep_latw = false) {
         self::$last_up_to_date = false;
 
         // Asked for by LATW Cloud, or started here with LATW Cloud as the engine.
@@ -1438,7 +1487,10 @@ class LATWAITT_TRP_Service {
         }
 
         // '' for a normal job, else which Translate Again this is.
-        $again_mode = $force_full ? ($keep_corrections ? self::MODE_AGAIN_MACHINE : self::MODE_AGAIN) : '';
+        $again_mode = '';
+        if ($force_full) {
+            $again_mode = !$keep_corrections ? self::MODE_AGAIN : ($keep_latw ? self::MODE_AGAIN_KEEP_LATW : self::MODE_AGAIN_MACHINE);
+        }
 
         $rows = self::collect_page_rows($post_id, $target_lang, $again_mode);
 
@@ -1449,6 +1501,11 @@ class LATWAITT_TRP_Service {
         $source_strings = array();
         foreach ($rows as $row) {
             $source_strings[(int) $row['id']] = (string) $row['original'];
+        }
+
+        // What LATW translated stays, here and on every page sharing the string.
+        if ($again_mode === self::MODE_AGAIN_KEEP_LATW) {
+            $source_strings = LATWAITT_String_Registry::without_latw_rows(LATWAITT_String_Registry::KIND_REGULAR, $target_lang, $source_strings);
         }
 
         if (empty($source_strings)) {
@@ -1694,7 +1751,8 @@ class LATWAITT_TRP_Service {
      * With $again_mode self::MODE_AGAIN (Translate Again) every row of the
      * page is collected — machine translations and hand corrections alike —
      * instead of only the untranslated ones; with self::MODE_AGAIN_MACHINE
-     * the untranslated and machine-translated ones. Retired translation
+     * or self::MODE_AGAIN_KEEP_LATW the untranslated and machine-translated
+     * ones (the caller leaves out LATW's for the latter). Retired translation
      * blocks (block_type 2) never are.
      *
      * "The page" is what TranslatePress linked to it (post_parent_id) plus
@@ -1704,7 +1762,8 @@ class LATWAITT_TRP_Service {
      *
      * @param int    $post_id
      * @param string $target_lang
-     * @param string $again_mode '', self::MODE_AGAIN or self::MODE_AGAIN_MACHINE.
+     * @param string $again_mode '', self::MODE_AGAIN, self::MODE_AGAIN_MACHINE
+     *                           or self::MODE_AGAIN_KEEP_LATW.
      * @return array|WP_Error Rows with id, original, original_id.
      */
     private static function collect_page_rows($post_id, $target_lang, $again_mode = '') {
@@ -2593,7 +2652,9 @@ class LATWAITT_TRP_Service {
             return self::all_statuses();
         }
 
-        return self::is_again_machine_row($translation) ? self::machine_statuses() : array(self::status_not_translated());
+        return self::is_again_machine_row($translation) || self::is_again_keep_latw_row($translation)
+            ? self::machine_statuses()
+            : array(self::status_not_translated());
     }
 
     /**
@@ -2624,6 +2685,34 @@ class LATWAITT_TRP_Service {
         $suffix = '-' . self::MODE_AGAIN_MACHINE;
 
         return $type !== '' && substr($type, -strlen($suffix)) === $suffix;
+    }
+
+    /**
+     * Whether a queue row is a Translate Again job that keeps LATW's own
+     * translations: its translation_type ends in `-again-keep-latw`
+     * (self::MODE_AGAIN_KEEP_LATW). Writes like is_again_machine_row(); its
+     * collection and its save also leave out what LATW translated.
+     *
+     * @param array $translation Queue row.
+     * @return bool
+     */
+    public static function is_again_keep_latw_row($translation) {
+        $type   = is_array($translation) && isset($translation['translation_type']) ? (string) $translation['translation_type'] : '';
+        $suffix = '-' . self::MODE_AGAIN_KEEP_LATW;
+
+        return $type !== '' && substr($type, -strlen($suffix)) === $suffix;
+    }
+
+    /**
+     * Whether a Translate Again mode keeps hand corrections: every mode but
+     * self::MODE_AGAIN. The collection guards that skip an original with a
+     * correction elsewhere apply to these.
+     *
+     * @param string $again_mode
+     * @return bool
+     */
+    public static function again_keeps_corrections($again_mode) {
+        return in_array($again_mode, array(self::MODE_AGAIN_MACHINE, self::MODE_AGAIN_KEEP_LATW), true);
     }
 
     /**
@@ -2680,18 +2769,19 @@ class LATWAITT_TRP_Service {
             return self::all_statuses();
         }
 
-        return $again_mode === self::MODE_AGAIN_MACHINE ? self::machine_statuses() : array(self::status_not_translated());
+        return self::again_keeps_corrections($again_mode) ? self::machine_statuses() : array(self::status_not_translated());
     }
 
     /**
      * A Translate Again mode as a dispatcher accepts it: self::MODE_AGAIN,
-     * self::MODE_AGAIN_MACHINE, or '' — a normal job — for anything else.
+     * self::MODE_AGAIN_MACHINE, self::MODE_AGAIN_KEEP_LATW, or '' — a normal
+     * job — for anything else.
      *
      * @param mixed $again_mode
      * @return string
      */
     public static function valid_again_mode($again_mode) {
-        return in_array($again_mode, array(self::MODE_AGAIN, self::MODE_AGAIN_MACHINE), true) ? $again_mode : '';
+        return in_array($again_mode, array(self::MODE_AGAIN, self::MODE_AGAIN_MACHINE, self::MODE_AGAIN_KEEP_LATW), true) ? $again_mode : '';
     }
 
     /**
@@ -2730,6 +2820,10 @@ class LATWAITT_TRP_Service {
      * opened the page with the TranslatePress engine on — is dropped rather
      * than paid for twice.
      *
+     * A keep-LATW Translate Again job (self::is_again_keep_latw_row()) also
+     * drops what LATW translated since it was queued: another job of the same
+     * batch that shared the string got there first.
+     *
      * @param array $translation Queue row.
      * @param array $payload     row id => text.
      * @return array The payload without rows that are no longer writable.
@@ -2752,7 +2846,13 @@ class LATWAITT_TRP_Service {
             $still[(int) $row['id']] = true;
         }
 
-        return array_intersect_key($payload, $still);
+        $payload = array_intersect_key($payload, $still);
+
+        if (self::is_again_keep_latw_row($translation)) {
+            $payload = LATWAITT_String_Registry::without_latw_rows(LATWAITT_String_Registry::kind_for($translation), $target_lang, $payload);
+        }
+
+        return $payload;
     }
 
     /* ------------------------------------------------------------------
@@ -2940,13 +3040,25 @@ class LATWAITT_TRP_Service {
             return new WP_Error('no_matching_fields', 'No translated string matched the source map');
         }
 
-        $statuses     = self::writable_statuses($translation);
-        $element_type = isset($translation['element_type']) ? (string) $translation['element_type'] : '';
+        $statuses       = self::writable_statuses($translation);
+        $element_type   = isset($translation['element_type']) ? (string) $translation['element_type'] : '';
+        $translation_id = isset($translation['id']) ? (int) $translation['id'] : 0;
+
+        // A keep-LATW job does not write over a string another LATW job
+        // translated while this one was out: everything LATW had translated
+        // before it was sent never went out at all (filter_still_pending()).
+        if (self::is_again_keep_latw_row($translation)) {
+            $rows = LATWAITT_String_Registry::without_latw_rows(LATWAITT_String_Registry::kind_for($translation), $target_lang, $rows, $translation_id);
+
+            if (empty($rows)) {
+                return 0;
+            }
+        }
 
         $again   = self::is_again_row($translation);
         $written = $element_type === 'trp_gettext_job'
-            ? self::save_gettext_translations($target_lang, $rows, $statuses, $again)
-            : self::save_dictionary_translations($target_lang, $rows, $statuses, $again);
+            ? self::save_gettext_translations($target_lang, $rows, $statuses, $again, $translation_id)
+            : self::save_dictionary_translations($target_lang, $rows, $statuses, $again, $translation_id);
 
         if (is_wp_error($written)) {
             return $written;
@@ -2979,13 +3091,17 @@ class LATWAITT_TRP_Service {
      * Translate Again ($again) is the one exception: it replaces corrections
      * on purpose, so neither guard applies and the duplicates go as well.
      *
+     * Every row written is recorded as LATW's translation
+     * (LATWAITT_String_Registry::record()).
+     *
      * @param string $target_lang
      * @param array  $rows     row id => translated text.
      * @param int[]  $statuses Statuses a row may have to be written.
      * @param bool   $again    A Translate Again job (self::is_again_row()).
+     * @param int    $translation_id Queue row being saved; 0 when none is.
      * @return int|WP_Error Rows written; 0 when every row had moved on.
      */
-    public static function save_dictionary_translations($target_lang, array $rows, array $statuses = array(0), $again = false) {
+    public static function save_dictionary_translations($target_lang, array $rows, array $statuses = array(0), $again = false, $translation_id = 0) {
         $query = self::query();
         if (!$query) {
             return new WP_Error('trp_missing', 'TranslatePress is not active');
@@ -3038,6 +3154,8 @@ class LATWAITT_TRP_Service {
 
         $query->remove_possible_duplicates($update, $target_lang, 'regular');
 
+        LATWAITT_String_Registry::record(LATWAITT_String_Registry::KIND_REGULAR, $target_lang, wp_list_pluck($update, 'id'), $translation_id);
+
         return count($update);
     }
 
@@ -3051,9 +3169,10 @@ class LATWAITT_TRP_Service {
      * @param array  $rows     row id => translated text.
      * @param int[]  $statuses
      * @param bool   $again    A Translate Again job: 2 and 4 are writable.
+     * @param int    $translation_id Queue row being saved; 0 when none is.
      * @return int|WP_Error
      */
-    public static function save_gettext_translations($lang, array $rows, array $statuses = array(0), $again = false) {
+    public static function save_gettext_translations($lang, array $rows, array $statuses = array(0), $again = false, $translation_id = 0) {
         $query = self::query();
         if (!$query) {
             return new WP_Error('trp_missing', 'TranslatePress is not active');
@@ -3107,6 +3226,8 @@ class LATWAITT_TRP_Service {
         }
 
         $query->remove_possible_duplicates($update, $lang, 'gettext');
+
+        LATWAITT_String_Registry::record(LATWAITT_String_Registry::KIND_GETTEXT, $lang, wp_list_pluck($update, 'id'), $translation_id);
 
         return count($update);
     }

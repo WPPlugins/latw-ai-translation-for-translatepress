@@ -40,6 +40,7 @@ class ComposerStaticInitLATWAITT
         'LATWAITT_Security' => __DIR__ . '/../..' . '/includes/class-latwaitt-security.php',
         'LATWAITT_Settings' => __DIR__ . '/../..' . '/admin/class-latwaitt-settings.php',
         'LATWAITT_Short_Description_Strings' => __DIR__ . '/../..' . '/includes/class-latwaitt-short-description-strings.php',
+        'LATWAITT_String_Registry' => __DIR__ . '/../..' . '/includes/class-latwaitt-string-registry.php',
         'LATWAITT_String_Translator' => __DIR__ . '/../..' . '/includes/class-latwaitt-string-translator.php',
         'LATWAITT_TRP_Editor' => __DIR__ . '/../..' . '/includes/class-latwaitt-trp-editor.php',
         'LATWAITT_TRP_Service' => __DIR__ . '/../..' . '/includes/class-latwaitt-trp-service.php',

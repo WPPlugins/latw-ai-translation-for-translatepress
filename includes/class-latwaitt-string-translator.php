@@ -345,12 +345,15 @@ class LATWAITT_String_Translator {
      * (LATWAITT_TRP_Service::page_statuses()): MODE_AGAIN_MACHINE adds the
      * machine translations and, like a page job, leaves out a string whose
      * original carries a hand correction in another row — the save would skip
-     * it, so it is not paid for; MODE_AGAIN takes every row.
+     * it, so it is not paid for; MODE_AGAIN_KEEP_LATW does the same and also
+     * leaves out every row whose translation LATW wrote
+     * (LATWAITT_String_Registry); MODE_AGAIN takes every row.
      *
      * @param string $type
      * @param int[]  $original_ids
      * @param string $lang
-     * @param string $again_mode '', LATWAITT_TRP_Service::MODE_AGAIN or MODE_AGAIN_MACHINE.
+     * @param string $again_mode '', LATWAITT_TRP_Service::MODE_AGAIN, MODE_AGAIN_MACHINE
+     *                           or MODE_AGAIN_KEEP_LATW.
      * @return array<int,int>
      */
     public static function get_row_map($type, array $original_ids, $lang, $again_mode = '') {
@@ -380,7 +383,7 @@ class LATWAITT_String_Translator {
 
         // Machine-only Translate Again keeps every hand correction: an
         // original that has one in some row is not collected at all.
-        $keep_corrections = $type === self::TYPE_REGULAR && $again_mode === LATWAITT_TRP_Service::MODE_AGAIN_MACHINE;
+        $keep_corrections = $type === self::TYPE_REGULAR && LATWAITT_TRP_Service::again_keeps_corrections($again_mode);
         $correction_join  = $keep_corrections
             ? 'LEFT JOIN (SELECT original_id FROM %i WHERE status = %d GROUP BY original_id) h ON h.original_id = d.original_id'
             : '';
@@ -408,6 +411,14 @@ class LATWAITT_String_Translator {
         $map = array();
         foreach ((array) $rows as $row) {
             $map[(int) $row['id']] = (int) $row['original_id'];
+        }
+
+        if ($again_mode === LATWAITT_TRP_Service::MODE_AGAIN_KEEP_LATW) {
+            $map = LATWAITT_String_Registry::without_latw_rows(
+                $type === self::TYPE_GETTEXT ? LATWAITT_String_Registry::KIND_GETTEXT : LATWAITT_String_Registry::KIND_REGULAR,
+                $lang,
+                $map
+            );
         }
 
         return $map;
@@ -1023,8 +1034,10 @@ class LATWAITT_String_Translator {
      * @param string   $target_lang
      * @param string   $again_mode  '' for the untranslated strings only, or
      *                              Translate Again: LATWAITT_TRP_Service::MODE_AGAIN_MACHINE
-     *                              (machine translations, hand corrections kept)
-     *                              or MODE_AGAIN (everything).
+     *                              (machine translations, hand corrections kept),
+     *                              MODE_AGAIN_KEEP_LATW (the same, LATW's own
+     *                              translations kept too) or MODE_AGAIN
+     *                              (everything).
      * @return int[]|WP_Error Queue row ids.
      */
     public static function dispatch_string_translation($string_ids, $source_lang, $target_lang, $again_mode = '') {
@@ -1036,9 +1049,7 @@ class LATWAITT_String_Translator {
             return new WP_Error('bad_langs', __('Source and target language must differ.', 'latw-ai-translation-for-translatepress'));
         }
 
-        if (!in_array($again_mode, array('', LATWAITT_TRP_Service::MODE_AGAIN, LATWAITT_TRP_Service::MODE_AGAIN_MACHINE), true)) {
-            $again_mode = '';
-        }
+        $again_mode = LATWAITT_TRP_Service::valid_again_mode($again_mode);
 
         $strings = self::get_strings_by_ids($string_ids);
         if (empty($strings)) {
@@ -1119,6 +1130,10 @@ class LATWAITT_String_Translator {
 
         if ($again_mode === LATWAITT_TRP_Service::MODE_AGAIN_MACHINE) {
             return new WP_Error('empty_batch', __('None of the selected strings has a machine translation to replace in this language. Translations corrected by hand are kept.', 'latw-ai-translation-for-translatepress'));
+        }
+
+        if ($again_mode === LATWAITT_TRP_Service::MODE_AGAIN_KEEP_LATW) {
+            return new WP_Error('empty_batch', __('None of the selected strings has a machine translation to replace in this language: they were all translated with LATW or corrected by hand, and those are kept.', 'latw-ai-translation-for-translatepress'));
         }
 
         return new WP_Error('empty_batch', __('None of the selected strings is still untranslated in this language.', 'latw-ai-translation-for-translatepress'));
