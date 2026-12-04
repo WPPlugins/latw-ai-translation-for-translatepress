@@ -3,9 +3,10 @@
  * Translation queue.
  *
  * Jobs are inserted as `pending` by the dispatchers, then picked up by the cron
- * and submitted to the configured engine. Three job kinds share the pipeline:
+ * and submitted to the configured engine. Four job kinds share the pipeline:
  *
  *   trp_page_job    — the untranslated dictionary strings of one post.
+ *   trp_term_job    — the dictionary strings of one taxonomy term.
  *   trp_string_job  — a batch of TranslatePress dictionary strings.
  *   trp_gettext_job — a batch of TranslatePress gettext strings.
  *
@@ -114,7 +115,25 @@ class LATWAITT_Queue {
 
             $element_type   = isset($translation['element_type']) ? (string) $translation['element_type'] : 'trp_page_job';
             $is_page_job    = ($element_type === 'trp_page_job');
-            $scope          = $is_page_job ? 'page_strings' : 'strings';
+            $is_term_job    = ($element_type === 'trp_term_job');
+            if ($is_page_job) {
+                $scope = 'page_strings';
+            } elseif ($is_term_job) {
+                // Short label-only terms get the terse 'term' prompt; categories
+                // with full descriptions or SEO copy get 'page_strings'.
+                $has_prose = count($payload) > 3;
+                if (!$has_prose) {
+                    foreach ($payload as $text) {
+                        if (strlen((string) $text) > 120) {
+                            $has_prose = true;
+                            break;
+                        }
+                    }
+                }
+                $scope = $has_prose ? 'page_strings' : 'term';
+            } else {
+                $scope = 'strings';
+            }
             $source_context = array();
 
             if ($is_page_job) {
@@ -190,7 +209,7 @@ class LATWAITT_Queue {
         }
 
         $element_type = isset($translation['element_type']) ? (string) $translation['element_type'] : 'trp_page_job';
-        $types        = $element_type === 'trp_gettext_job' ? array('trp_gettext_job') : array('trp_page_job', 'trp_string_job');
+        $types        = $element_type === 'trp_gettext_job' ? array('trp_gettext_job') : array('trp_page_job', 'trp_term_job', 'trp_string_job');
         $placeholders = implode(', ', array_fill(0, count($types), '%s'));
 
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only
@@ -434,7 +453,7 @@ class LATWAITT_Queue {
 
             $element_type = isset($item['element_type']) ? $item['element_type'] : '';
 
-            if ($element_type === 'trp_page_job' || self::is_string_job($element_type)) {
+            if ($element_type === 'trp_page_job' || $element_type === 'trp_term_job' || self::is_string_job($element_type)) {
                 $this->submit_background_job(
                     $item['id'],
                     $item['source_lang'],
@@ -750,6 +769,25 @@ class LATWAITT_Queue {
                         $count
                     ),
                     'post_type'  => 'string_batch',
+                ));
+                continue;
+            }
+
+            if ($element_type === 'trp_term_job') {
+                $raw_meta   = isset($translation['fields_translated']) ? $translation['fields_translated'] : null;
+                $meta       = is_array($raw_meta) ? $raw_meta : (!empty($raw_meta) ? json_decode((string) $raw_meta, true) : array());
+                $tax_slug   = is_array($meta) && !empty($meta['taxonomy']) ? (string) $meta['taxonomy'] : '';
+                $term_obj   = ($source_post_id > 0 && $tax_slug !== '') ? get_term($source_post_id, $tax_slug) : null;
+                $term_title = ($term_obj instanceof WP_Term)
+                    ? $term_obj->name
+                    : (is_array($meta) && !empty($meta['term_name']) ? (string) $meta['term_name'] : '#' . $source_post_id);
+                $tax_obj    = $tax_slug !== '' ? get_taxonomy($tax_slug) : null;
+                $tax_label  = ($tax_obj && !empty($tax_obj->labels->singular_name)) ? (string) $tax_obj->labels->singular_name : ($tax_slug !== '' ? $tax_slug : 'term');
+
+                $items[] = array_merge($base, array(
+                    'post_id'    => $source_post_id,
+                    'post_title' => $term_title,
+                    'post_type'  => $tax_label,
                 ));
                 continue;
             }

@@ -687,6 +687,10 @@ class LATWAITT_Response_Checker {
                     $this->process_completed_post($translation, $translated_data, $input_tokens, $output_tokens);
                     return;
 
+                case 'trp_term_job':
+                    $this->process_completed_term($translation, $translated_data, $input_tokens, $output_tokens);
+                    return;
+
                 case 'trp_string_job':
                 case 'trp_gettext_job':
                     $this->process_completed_strings($translation, $translated_data, $input_tokens, $output_tokens);
@@ -863,6 +867,31 @@ class LATWAITT_Response_Checker {
         $this->logger->info('Page translation completed', array(
             'translation_id' => $translation['id'],
             'post_id'        => $post_id,
+            'target_lang'    => $translation['target_lang'] ?? null,
+            'strings'        => $written,
+        ));
+    }
+
+    /**
+     * Write a translated taxonomy term job into TranslatePress's dictionary.
+     */
+    private function process_completed_term($translation, $translated_data, $input_tokens, $output_tokens) {
+        list($written, $completed_at) = $this->write_translations($translation, $translated_data, $input_tokens, $output_tokens);
+
+        $term_id = isset($translation['source_post_id']) ? (int) $translation['source_post_id'] : 0;
+
+        /**
+         * Fires after a translated taxonomy term job has been written.
+         *
+         * @param int    $term_id      Term id whose strings were written.
+         * @param string $completed_at GMT mysql timestamp of completion.
+         * @param array  $translation  The queue row being processed.
+         */
+        do_action('latwaitt_term_translation_completed', $term_id, $completed_at, $translation);
+
+        $this->logger->info('Taxonomy term translation completed', array(
+            'translation_id' => $translation['id'],
+            'term_id'        => $term_id,
             'target_lang'    => $translation['target_lang'] ?? null,
             'strings'        => $written,
         ));

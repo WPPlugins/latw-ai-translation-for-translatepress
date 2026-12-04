@@ -83,6 +83,7 @@ $latwaitt_options = array(
     'latwaitt_db_schema',
     'latwaitt_registry_backfill',
     'latwaitt_translate_image_texts',
+    'latwaitt_translate_seo_meta',
 
     // LATW Cloud connection (secret included). Pairing transients, replay
     // nonces and the cached coverage expire on their own.
@@ -98,6 +99,11 @@ delete_transient('latwaitt_response_checker_lock');
 delete_transient('latwaitt_local_work_open');
 // Written by 1.2.1 and 1.2.2 only; sites that ran them still carry it.
 delete_post_meta_by_key('_latwaitt_excerpt_seen');
+delete_post_meta_by_key('_latwaitt_seo_texts');
+delete_post_meta_by_key('_latwaitt_seo_dirty');
+delete_metadata('term', 0, '_latwaitt_seo_texts', '', true);
+delete_metadata('term', 0, '_latwaitt_seo_dirty', '', true);
+delete_metadata('term', 0, '_latwaitt_term_dirty', '', true);
 
 // Deactivation clears these too; clearing them here as well means uninstall
 // does not depend on how the plugin was switched off first.

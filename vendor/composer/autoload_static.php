@@ -37,13 +37,16 @@ class ComposerStaticInitLATWAITT
         'LATWAITT_Queue' => __DIR__ . '/../..' . '/includes/class-latwaitt-queue.php',
         'LATWAITT_Response_Checker' => __DIR__ . '/../..' . '/includes/class-latwaitt-response-checker.php',
         'LATWAITT_Review_Notice' => __DIR__ . '/../..' . '/includes/class-latwaitt-review-notice.php',
+        'LATWAITT_SEO_Strings' => __DIR__ . '/../..' . '/includes/class-latwaitt-seo-strings.php',
         'LATWAITT_Security' => __DIR__ . '/../..' . '/includes/class-latwaitt-security.php',
         'LATWAITT_Settings' => __DIR__ . '/../..' . '/admin/class-latwaitt-settings.php',
         'LATWAITT_Short_Description_Strings' => __DIR__ . '/../..' . '/includes/class-latwaitt-short-description-strings.php',
+        'LATWAITT_String_Filter' => __DIR__ . '/../..' . '/includes/class-latwaitt-string-filter.php',
         'LATWAITT_String_Registry' => __DIR__ . '/../..' . '/includes/class-latwaitt-string-registry.php',
         'LATWAITT_String_Translator' => __DIR__ . '/../..' . '/includes/class-latwaitt-string-translator.php',
         'LATWAITT_TRP_Editor' => __DIR__ . '/../..' . '/includes/class-latwaitt-trp-editor.php',
         'LATWAITT_TRP_Service' => __DIR__ . '/../..' . '/includes/class-latwaitt-trp-service.php',
+        'LATWAITT_Term_Strings' => __DIR__ . '/../..' . '/includes/class-latwaitt-term-strings.php',
     );
 
     public static function getInitializer(ClassLoader $loader)

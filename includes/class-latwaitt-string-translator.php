@@ -796,6 +796,7 @@ class LATWAITT_String_Translator {
             'language'     => '',
             'search'       => '',
             'placement'    => '',
+            'show_noise'   => false,
             'target_langs' => array(),
             'page'         => 1,
             'per_page'     => 20,
@@ -872,6 +873,15 @@ class LATWAITT_String_Translator {
         if ($args['search'] !== '') {
             $where   .= ' AND o.original LIKE %s';
             $params[] = '%' . $wpdb->esc_like((string) $args['search']) . '%';
+        }
+
+        // Transient / non-translatable noise (raw URLs, asset paths, generated
+        // timestamps, pure numbers) is left out of page-string listings and
+        // bulk selection by default; the screen offers a toggle to reveal them.
+        if ($type === self::TYPE_REGULAR && empty($args['show_noise'])) {
+            $noise  = LATWAITT_String_Filter::exclude_noise_sql('o.original');
+            $where .= ' AND ' . $noise['sql'];
+            $params = array_merge($params, $noise['params']);
         }
 
         // Linked to a page or not: whether TranslatePress recorded a

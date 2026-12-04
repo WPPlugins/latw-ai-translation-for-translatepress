@@ -769,6 +769,11 @@ class LATWAITT_TRP_Service {
             $originals += LATWAITT_Image_Strings::originals_for_post($post_id);
         }
 
+        // Settings → Translation → SEO Metadata (requires TranslatePress SEO Pack).
+        if (LATWAITT_SEO_Strings::translate_with_pages()) {
+            $originals += LATWAITT_SEO_Strings::originals_for_post($post_id);
+        }
+
         return $originals;
     }
 
@@ -1486,6 +1491,10 @@ class LATWAITT_TRP_Service {
             return $seen;
         }
 
+        // Refresh cached <head> SEO strings (Rank Math, Yoast, etc.) when
+        // TranslatePress SEO Pack is active and the option is enabled.
+        LATWAITT_SEO_Strings::refresh_post_seo($post_id, $target_lang);
+
         // '' for a normal job, else which Translate Again this is.
         $again_mode = '';
         if ($force_full) {
@@ -1593,6 +1602,213 @@ class LATWAITT_TRP_Service {
         ));
 
         return array((int) $result['id']);
+    }
+
+    /**
+     * Queue the dictionary strings of one taxonomy term (name, description,
+     * theme extra content, category image texts and archive <head> SEO tags)
+     * for one target language.
+     *
+     * Mirrors dispatch_page_translation(): supports normal missing-only mode
+     * and all three Translate Again widths (MODE_AGAIN_MACHINE,
+     * MODE_AGAIN_KEEP_LATW, MODE_AGAIN), writing through the same
+     * save_dictionary_translations() and LATWAITT_String_Registry pipeline.
+     *
+     * @param int    $term_id
+     * @param string $taxonomy
+     * @param string $target_lang
+     * @param string $translation_type 'on-demand' or 'auto'.
+     * @param bool   $force_full       Translate Again.
+     * @param bool   $keep_corrections With $force_full: keep hand corrections.
+     * @param bool   $keep_latw        With $force_full & $keep_corrections: keep LATW translations too.
+     * @return int[]|WP_Error Queue row ids.
+     */
+    public static function dispatch_term_translation($term_id, $taxonomy, $target_lang, $translation_type = 'on-demand', $force_full = false, $keep_corrections = false, $keep_latw = false) {
+        self::$last_up_to_date = false;
+
+        if (!self::is_trp_active()) {
+            return new WP_Error('trp_missing', __('TranslatePress is not active.', 'latw-ai-translation-for-translatepress'));
+        }
+
+        $term_id     = (int) $term_id;
+        $taxonomy    = (string) $taxonomy;
+        $target_lang = (string) $target_lang;
+        $term        = get_term($term_id, $taxonomy);
+
+        if (!$term instanceof WP_Term) {
+            return new WP_Error('term_missing', __('Term not found.', 'latw-ai-translation-for-translatepress'));
+        }
+
+        $default = self::get_default_language();
+
+        if ($target_lang === $default) {
+            return new WP_Error('same_language', __('Source and target language are the same.', 'latw-ai-translation-for-translatepress'));
+        }
+
+        if (!self::is_translation_language($target_lang)) {
+            return new WP_Error(
+                'language_not_configured',
+                sprintf(
+                    /* translators: %s: language code */
+                    __('Language "%s" is not set up in TranslatePress.', 'latw-ai-translation-for-translatepress'),
+                    $target_lang
+                )
+            );
+        }
+
+        // Open the term archive once when TranslatePress has not seen it yet
+        // (or after edits), and refresh cached <head> SEO strings when enabled.
+        $seen = LATWAITT_Term_Strings::ensure_term_seen($term, $target_lang);
+        if (is_wp_error($seen)) {
+            return $seen;
+        }
+
+        $again_mode = '';
+        if ($force_full) {
+            $again_mode = !$keep_corrections ? self::MODE_AGAIN : ($keep_latw ? self::MODE_AGAIN_KEEP_LATW : self::MODE_AGAIN_MACHINE);
+        }
+
+        $rows = self::collect_term_rows($term, $target_lang, $again_mode);
+        if (is_wp_error($rows)) {
+            return $rows;
+        }
+
+        $source_strings = array();
+        foreach ($rows as $row) {
+            $source_strings[(int) $row['id']] = (string) $row['original'];
+        }
+
+        if ($again_mode === self::MODE_AGAIN_KEEP_LATW) {
+            $source_strings = LATWAITT_String_Registry::without_latw_rows(LATWAITT_String_Registry::KIND_REGULAR, $target_lang, $source_strings);
+        }
+
+        if (empty($source_strings)) {
+            self::$last_up_to_date = true;
+
+            self::log('term already fully translated, nothing queued', array(
+                'term_id'     => $term_id,
+                'taxonomy'    => $taxonomy,
+                'target_lang' => $target_lang,
+                'again'       => $again_mode,
+            ));
+
+            return array();
+        }
+
+        $origin = $translation_type === 'auto' ? 'auto' : 'on-demand';
+        $type   = $again_mode !== '' ? $origin . '-' . $again_mode : $origin;
+
+        $meta = array(
+            'taxonomy'  => $term->taxonomy,
+            'term_name' => $term->name,
+        );
+
+        $result = LATWAITT_Database::log_translation(array(
+            'post_id'             => $term_id,
+            'source_lang'         => $default,
+            'target_lang'         => $target_lang,
+            'source_post_id'      => $term_id,
+            'status'              => 'pending',
+            'translation_type'    => $type,
+            'element_type'        => 'trp_term_job',
+            'fields_translated'   => $meta,
+            'source_strings_json' => wp_json_encode($source_strings),
+        ));
+
+        if (empty($result['success']) || empty($result['id'])) {
+            return new WP_Error(
+                'enqueue_failed',
+                !empty($result['error']) ? $result['error'] : __('Could not add the translation to the queue.', 'latw-ai-translation-for-translatepress')
+            );
+        }
+
+        self::log('enqueued term job', array(
+            'queue_id'    => (int) $result['id'],
+            'term_id'     => $term_id,
+            'taxonomy'    => $taxonomy,
+            'target_lang' => $target_lang,
+            'again'       => $again_mode,
+            'strings'     => count($source_strings),
+        ));
+
+        return array((int) $result['id']);
+    }
+
+    /**
+     * Collect dictionary rows of one taxonomy term for one target language,
+     * preserving the reading order returned by LATWAITT_Term_Strings.
+     *
+     * @param WP_Term $term
+     * @param string  $target_lang
+     * @param string  $again_mode
+     * @return array|WP_Error
+     */
+    private static function collect_term_rows(WP_Term $term, $target_lang, $again_mode = '') {
+        global $wpdb;
+
+        $query = self::query();
+        if (!$query) {
+            return new WP_Error('trp_missing', __('TranslatePress is not active.', 'latw-ai-translation-for-translatepress'));
+        }
+
+        $default    = self::get_default_language();
+        $dict_table = self::dictionary_table($target_lang);
+
+        if ($dict_table === '') {
+            return new WP_Error('trp_tables', __('TranslatePress tables for this language are not available.', 'latw-ai-translation-for-translatepress'));
+        }
+
+        $query->check_table($default, $target_lang);
+
+        if (!self::table_exists($dict_table)) {
+            return new WP_Error('trp_tables', __('TranslatePress tables for this language are not available.', 'latw-ai-translation-for-translatepress'));
+        }
+
+        $originals = LATWAITT_Term_Strings::originals_for_term($term);
+        $orig_ids  = array_keys($originals);
+
+        if (empty($orig_ids)) {
+            return array();
+        }
+
+        LATWAITT_String_Translator::ensure_dictionary_rows($orig_ids, $target_lang);
+
+        $statuses            = self::page_statuses($again_mode);
+        $id_placeholders     = implode(', ', array_fill(0, count($orig_ids), '%d'));
+        $status_placeholders = implode(', ', array_fill(0, count($statuses), '%d'));
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only
+        $sql = "SELECT d.id, d.original, d.original_id, d.block_type, d.status
+                FROM %i d
+                LEFT JOIN (SELECT original_id FROM %i WHERE status = %d GROUP BY original_id) h
+                       ON h.original_id = d.original_id
+                WHERE d.original_id IN ({$id_placeholders})
+                  AND d.status IN ({$status_placeholders})
+                  AND d.block_type <> 2
+                  AND (h.original_id IS NULL OR %d = 1)
+                GROUP BY d.id
+                ORDER BY d.id ASC";
+
+        $params = array_merge(
+            array($dict_table, $dict_table, (int) $query->get_constant_human_reviewed()),
+            array_map('intval', $orig_ids),
+            $statuses,
+            array($again_mode === self::MODE_AGAIN ? 1 : 0)
+        );
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter -- fixed fragments, values bound through prepare()
+        $rows = (array) $wpdb->get_results($wpdb->prepare($sql, $params), ARRAY_A);
+        $rows = self::dedupe_rows($rows);
+
+        // Preserve reading order (name → upper description → lower content → SEO → images).
+        $rank = array_flip(array_values(array_map('intval', $orig_ids)));
+        usort($rows, function ($a, $b) use ($rank) {
+            $ra = isset($rank[(int) $a['original_id']]) ? $rank[(int) $a['original_id']] : PHP_INT_MAX;
+            $rb = isset($rank[(int) $b['original_id']]) ? $rank[(int) $b['original_id']] : PHP_INT_MAX;
+            return $ra === $rb ? ((int) $a['id'] - (int) $b['id']) : ($ra - $rb);
+        });
+
+        return $rows;
     }
 
     /**
@@ -2835,7 +3051,7 @@ class LATWAITT_TRP_Service {
 
         if ($element_type === 'trp_gettext_job') {
             $rows = self::get_gettext_rows($target_lang, $ids, self::writable_statuses($translation), self::is_again_row($translation));
-        } elseif ($element_type === 'trp_page_job' || $element_type === 'trp_string_job') {
+        } elseif ($element_type === 'trp_page_job' || $element_type === 'trp_term_job' || $element_type === 'trp_string_job') {
             $rows = self::get_dictionary_rows($target_lang, $ids, self::writable_statuses($translation));
         } else {
             return $payload;

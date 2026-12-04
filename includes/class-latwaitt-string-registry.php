@@ -319,7 +319,7 @@ class LATWAITT_String_Registry {
     private static function backfill_job(array $job) {
         $element_type = (string) $job['element_type'];
 
-        if (!in_array($element_type, array('trp_page_job', 'trp_string_job', 'trp_gettext_job'), true)) {
+        if (!in_array($element_type, array('trp_page_job', 'trp_term_job', 'trp_string_job', 'trp_gettext_job'), true)) {
             return 0;
         }
 

@@ -23,13 +23,14 @@ if (!defined('ABSPATH')) exit;
  * @var string $latwaitt_status_filter
  * @var string $latwaitt_search
  * @var string $latwaitt_placement
+ * @var bool   $latwaitt_show_noise
  * @var int    $latwaitt_paged
  * @var int    $latwaitt_per_page
  */
 
 $latwaitt_freemium = LATWAITT()->freemium;
 
-$latwaitt_has_filters = !empty($latwaitt_domain) || !empty($latwaitt_language) || $latwaitt_placement !== '' || ($latwaitt_status_filter !== 'untranslated_any' && $latwaitt_status_filter !== '');
+$latwaitt_has_filters = !empty($latwaitt_domain) || !empty($latwaitt_language) || $latwaitt_placement !== '' || !empty($latwaitt_show_noise) || $latwaitt_status_filter !== 'untranslated_any';
 $latwaitt_clear_url   = add_query_arg(array('page' => 'latwaitt-string-translations', 'string_type' => $latwaitt_string_type), admin_url('admin.php'));
 
 $latwaitt_type_labels = array(
@@ -48,6 +49,7 @@ $latwaitt_pag_base = add_query_arg(array(
     'status_filter' => $latwaitt_status_filter,
     's'             => $latwaitt_search,
     'placement'     => $latwaitt_placement,
+    'show_noise'    => !empty($latwaitt_show_noise) ? '1' : '',
     'per_page'      => $latwaitt_per_page,
 ), admin_url('admin.php'));
 
@@ -60,6 +62,7 @@ $latwaitt_filter_args = array(
     'status_filter' => $latwaitt_status_filter,
     's'             => $latwaitt_search,
     'placement'     => $latwaitt_placement,
+    'show_noise'    => !empty($latwaitt_show_noise) ? 1 : 0,
 );
 $latwaitt_page_url = function ($latwaitt_target_page) use ($latwaitt_pag_base) {
     return add_query_arg('paged', (int) $latwaitt_target_page, $latwaitt_pag_base);
@@ -130,11 +133,16 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
         <?php
         // The filters, as hidden fields, for the two small forms below that
         // keep them while the page size or the search changes.
-        $latwaitt_hidden_filters = array('string_type' => $latwaitt_string_type);
-        if ($latwaitt_domain !== '')          $latwaitt_hidden_filters['domain']        = $latwaitt_domain;
-        if ($latwaitt_language !== '')        $latwaitt_hidden_filters['language']      = $latwaitt_language;
-        if ($latwaitt_status_filter !== '')   $latwaitt_hidden_filters['status_filter'] = $latwaitt_status_filter;
-        if ($latwaitt_placement !== '')       $latwaitt_hidden_filters['placement']     = $latwaitt_placement;
+        // status_filter is always emitted — even when '' ("All") — because
+        // omitting it falls back to the screen's default ('untranslated_any').
+        $latwaitt_hidden_filters = array(
+            'string_type'   => $latwaitt_string_type,
+            'status_filter' => $latwaitt_status_filter,
+        );
+        if ($latwaitt_domain !== '')          $latwaitt_hidden_filters['domain']     = $latwaitt_domain;
+        if ($latwaitt_language !== '')        $latwaitt_hidden_filters['language']   = $latwaitt_language;
+        if ($latwaitt_placement !== '')       $latwaitt_hidden_filters['placement']  = $latwaitt_placement;
+        if (!empty($latwaitt_show_noise))     $latwaitt_hidden_filters['show_noise'] = '1';
         ?>
 
         <!-- Filter Bar -->
@@ -199,6 +207,13 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                         <option value=""                 <?php selected($latwaitt_status_filter, ''); ?>><?php esc_html_e('All', 'latw-ai-translation-for-translatepress'); ?></option>
                     </select>
                 </label>
+
+                <?php if (!$latwaitt_is_gettext): ?>
+                <label class="latwaitt-filter-label latwaitt-filter-checkbox" for="latwaitt-filter-show-noise">
+                    <input type="checkbox" name="show_noise" id="latwaitt-filter-show-noise" value="1" <?php checked(!empty($latwaitt_show_noise)); ?>>
+                    <?php esc_html_e('Show URLs & timestamps', 'latw-ai-translation-for-translatepress'); ?>
+                </label>
+                <?php endif; ?>
 
                 <input type="submit" class="button" value="<?php esc_attr_e('Filter', 'latw-ai-translation-for-translatepress'); ?>">
 

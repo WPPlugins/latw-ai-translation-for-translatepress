@@ -101,6 +101,21 @@ $latwaitt_last_url  = add_query_arg(array_merge($latwaitt_base_args, array('page
                             )); ?>
                         </button>
                         <?php
+                    } elseif (($latwaitt_row['element_type'] ?? '') === 'trp_term_job') {
+                        $latwaitt_term_id   = (int) $latwaitt_row['post_id'];
+                        $latwaitt_raw_meta  = isset($latwaitt_row['fields_translated']) ? $latwaitt_row['fields_translated'] : null;
+                        $latwaitt_term_meta = is_array($latwaitt_raw_meta) ? $latwaitt_raw_meta : (!empty($latwaitt_raw_meta) ? json_decode((string) $latwaitt_raw_meta, true) : array());
+                        $latwaitt_term_tax  = is_array($latwaitt_term_meta) && !empty($latwaitt_term_meta['taxonomy']) ? (string) $latwaitt_term_meta['taxonomy'] : '';
+                        $latwaitt_term_obj  = ($latwaitt_term_id > 0 && $latwaitt_term_tax !== '') ? get_term($latwaitt_term_id, $latwaitt_term_tax) : null;
+                        $latwaitt_term_name = ($latwaitt_term_obj instanceof WP_Term)
+                            ? $latwaitt_term_obj->name
+                            : (is_array($latwaitt_term_meta) && !empty($latwaitt_term_meta['term_name']) ? (string) $latwaitt_term_meta['term_name'] : '#' . $latwaitt_term_id);
+                        $latwaitt_term_link = ($latwaitt_term_obj instanceof WP_Term) ? get_edit_term_link($latwaitt_term_obj) : '';
+                        if ($latwaitt_term_link) {
+                            echo '<a href="' . esc_url($latwaitt_term_link) . '">' . esc_html($latwaitt_term_name) . '</a>';
+                        } else {
+                            echo esc_html($latwaitt_term_name);
+                        }
                     } else {
                         // TranslatePress translates a page in place, so the
                         // job's post is both its source and its target.
@@ -117,6 +132,7 @@ $latwaitt_last_url  = add_query_arg(array_merge($latwaitt_base_args, array('page
                     <?php
                     $latwaitt_type_labels = array(
                         'trp_page_job'    => __('Page', 'latw-ai-translation-for-translatepress'),
+                        'trp_term_job'    => __('Taxonomy', 'latw-ai-translation-for-translatepress'),
                         'trp_string_job'  => __('Page strings', 'latw-ai-translation-for-translatepress'),
                         'trp_gettext_job' => __('Gettext', 'latw-ai-translation-for-translatepress'),
                     );

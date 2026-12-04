@@ -404,6 +404,24 @@ if (!isset($latwaitt_tabs[$latwaitt_current_tab])) {
                         <p class="description"><?php esc_html_e('The alt texts, captions and titles of a page\'s images — featured image, product gallery and the images in its content. Turn this off to translate pages without them, for example while you are still replacing images; you can translate them later on the String Translation screen with "Appears in: Images".', 'latw-ai-translation-for-translatepress'); ?></p>
                     </td>
                 </tr>
+                <?php $latwaitt_seo_pack_active = LATWAITT_SEO_Strings::is_seo_pack_active(); ?>
+                <tr>
+                    <th scope="row">
+                        <label for="latwaitt_translate_seo_meta"><?php esc_html_e('SEO Metadata', 'latw-ai-translation-for-translatepress'); ?></label>
+                    </th>
+                    <td>
+                        <label>
+                            <input type="checkbox" name="<?php echo esc_attr(LATWAITT_SEO_Strings::OPTION_WITH_PAGES); ?>" id="latwaitt_translate_seo_meta" value="yes"
+                                   <?php checked(LATWAITT_SEO_Strings::translate_with_pages()); ?> <?php disabled(!$latwaitt_seo_pack_active); ?>>
+                            <?php esc_html_e('Translate SEO metadata (title, meta description, Open Graph & Twitter)', 'latw-ai-translation-for-translatepress'); ?>
+                        </label>
+                        <?php if ($latwaitt_seo_pack_active): ?>
+                            <p class="description"><?php esc_html_e('Translates rendered SEO titles, meta descriptions, and Open Graph / Twitter tags (Rank Math, Yoast SEO, AIOSEO, SEOPress, and WordPress defaults) automatically with Pages and Taxonomy Translation jobs. Slugs are never changed automatically.', 'latw-ai-translation-for-translatepress'); ?></p>
+                        <?php else: ?>
+                            <p class="description"><?php esc_html_e('Requires the TranslatePress SEO Pack add-on. Without SEO Pack, TranslatePress does not translate page titles or meta descriptions on the frontend. Once SEO Pack is active, this option turns on automatically.', 'latw-ai-translation-for-translatepress'); ?></p>
+                        <?php endif; ?>
+                    </td>
+                </tr>
                 <?php if (LATWAITT_Cloud_Connection::is_connected()): ?>
                 <?php // Set in LATW Cloud, and not posted from here, so a prompt stored by an extension is kept for after disconnecting. ?>
                 <tr>

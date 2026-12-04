@@ -249,11 +249,12 @@ class LATWAITT_Admin {
         );
 
         $submenus = array(
-            'latwaitt-dashboard'           => array(__('Dashboard', 'latw-ai-translation-for-translatepress'), 'render_dashboard'),
+            'latwaitt-dashboard'            => array(__('Dashboard', 'latw-ai-translation-for-translatepress'), 'render_dashboard'),
             // The slug predates the screen's name and stays: it is in bookmarks,
             // in the add-on, and in every link below.
-            'latwaitt-translations'        => array(__('Pages', 'latw-ai-translation-for-translatepress'), 'render_translations'),
-            'latwaitt-string-translations' => array(__('String Translation', 'latw-ai-translation-for-translatepress'), 'render_string_translations'),
+            'latwaitt-translations'         => array(__('Pages', 'latw-ai-translation-for-translatepress'), 'render_translations'),
+            'latwaitt-taxonomy-translation' => array(__('Taxonomy Translation', 'latw-ai-translation-for-translatepress'), 'render_taxonomy_translation'),
+            'latwaitt-string-translations'  => array(__('String Translation', 'latw-ai-translation-for-translatepress'), 'render_string_translations'),
         );
 
         foreach ($submenus as $slug => $item) {
@@ -378,6 +379,16 @@ class LATWAITT_Admin {
             );
         }
 
+        if (strpos($hook, 'latwaitt-taxonomy-translation') !== false) {
+            wp_enqueue_script(
+                'latwaitt-taxonomy-translation-js',
+                LATWAITT_PLUGIN_URL . 'admin/js/taxonomy-translation.js',
+                array('jquery', 'latwaitt-admin-js'),
+                LATWAITT_VERSION,
+                true
+            );
+        }
+
         if (strpos($hook, 'latwaitt-settings') !== false) {
             wp_enqueue_script(
                 'latwaitt-settings-js',
@@ -466,6 +477,18 @@ class LATWAITT_Admin {
                 'selectContentType' => __('Select a content type.', 'latw-ai-translation-for-translatepress'),
                 'selectStrings'     => __('Select at least one string.', 'latw-ai-translation-for-translatepress'),
                 'selectStringLangs' => __('Select at least one target language for the chosen strings.', 'latw-ai-translation-for-translatepress'),
+                'selectTerms'       => __('Select at least one term to translate.', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of taxonomy terms about to be queued */
+                'termsQueueConfirm'          => __('Queue %d term(s) for translation in the selected languages?', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of taxonomy terms about to be translated again, hand corrections included */
+                'termsAgainConfirm'          => __('Translate %d term(s) again from scratch? Every string of each term is replaced in the selected languages, including translations you corrected by hand.', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of taxonomy terms about to be translated again, keeping hand corrections */
+                'termsAgainConfirmMachine'   => __('Translate %d term(s) again? Every machine translation of each term is replaced in the selected languages. Translations you corrected by hand are kept.', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of taxonomy terms about to be translated again, keeping hand corrections and translations made with LATW */
+                'termsAgainConfirmKeepLatw'  => __('Translate %d term(s) again? Machine translations of each term are replaced in the selected languages, except the ones made with LATW. Translations you corrected by hand are kept.', 'latw-ai-translation-for-translatepress'),
+                /* translators: %d: number of taxonomy term translations queued */
+                'termsQueued'                => __('%d translation(s) added to the queue.', 'latw-ai-translation-for-translatepress'),
+                'termsUpToDate'              => __('Nothing left to translate in the selected languages.', 'latw-ai-translation-for-translatepress'),
                 // The String Translation screen's "what to translate" choice.
                 /* translators: %d: number of strings about to be translated again, hand corrections included */
                 'stringsAgainConfirm'        => __('Translate %d string(s) again from scratch? Every translation they have is replaced in the selected languages, including translations you corrected by hand and, for theme and plugin strings, translations from language files. There is no undo.', 'latw-ai-translation-for-translatepress'),
@@ -931,6 +954,7 @@ class LATWAITT_Admin {
         $latwaitt_status_filter = isset($_GET['status_filter']) ? sanitize_text_field(wp_unslash($_GET['status_filter'])) : 'untranslated_any';
         $latwaitt_search        = isset($_GET['s']) ? sanitize_text_field(wp_unslash($_GET['s'])) : '';
         $latwaitt_placement     = isset($_GET['placement']) ? sanitize_key(wp_unslash($_GET['placement'])) : '';
+        $latwaitt_show_noise    = isset($_GET['show_noise']) && absint(wp_unslash($_GET['show_noise'])) === 1;
         $latwaitt_paged         = max(1, isset($_GET['paged']) ? absint($_GET['paged']) : 1);
         $latwaitt_per_page_raw  = isset($_GET['per_page']) ? intval(wp_unslash($_GET['per_page'])) : 20;
         $latwaitt_per_page      = in_array($latwaitt_per_page_raw, array(20, 50, 100), true) ? $latwaitt_per_page_raw : 20;
@@ -950,6 +974,9 @@ class LATWAITT_Admin {
         // Page strings only: gettext strings are not tied to pages.
         if ($latwaitt_is_gettext || !in_array($latwaitt_placement, array(LATWAITT_String_Translator::PLACEMENT_PAGE, LATWAITT_String_Translator::PLACEMENT_SHARED, LATWAITT_String_Translator::PLACEMENT_IMAGES), true)) {
             $latwaitt_placement = '';
+        }
+        if ($latwaitt_is_gettext) {
+            $latwaitt_show_noise = false;
         }
         $latwaitt_st_active         = LATWAITT_String_Translator::is_st_active();
         $latwaitt_domains           = ($latwaitt_st_active && $latwaitt_is_gettext) ? LATWAITT_String_Translator::get_domains() : array();
@@ -977,6 +1004,7 @@ class LATWAITT_Admin {
                 'status'       => $latwaitt_status_filter,
                 'search'       => $latwaitt_search,
                 'placement'    => $latwaitt_placement,
+                'show_noise'   => $latwaitt_show_noise,
                 'target_langs' => $latwaitt_target_languages,
                 'page'         => $latwaitt_paged,
                 'per_page'     => $latwaitt_per_page,
@@ -995,10 +1023,287 @@ class LATWAITT_Admin {
             'status_filter' => $latwaitt_status_filter,
             's'             => $latwaitt_search,
             'placement'     => $latwaitt_placement,
+            'show_noise'    => $latwaitt_show_noise ? '1' : '',
             'paged'         => $latwaitt_paged,
         ), $latwaitt_base_url);
 
         include LATWAITT_PLUGIN_DIR . 'admin/views/string-translations.php';
+    }
+
+    /* ------------------------------------------------------------------
+     * Taxonomy Translation screen
+     * ------------------------------------------------------------------ */
+
+    /**
+     * Query, filter, order and paginate terms for the Taxonomy Translation screen.
+     *
+     * @param string   $taxonomy
+     * @param string[] $target_languages
+     * @param array    $active_languages
+     * @param string   $status_filter    '', 'untranslated_any', or 'translated_all'.
+     * @param string   $search
+     * @param int      $page
+     * @param int      $per_page
+     * @param bool     $is_hierarchical
+     * @return array{items:array,total:int,total_pages:int,current_page:int,per_page:int}
+     */
+    public function get_taxonomy_terms_page($taxonomy, array $target_languages, array $active_languages, $status_filter = '', $search = '', $page = 1, $per_page = 20, $is_hierarchical = false) {
+        $page     = max(1, (int) $page);
+        $per_page = max(1, (int) $per_page);
+
+        $empty = array(
+            'items'        => array(),
+            'total'        => 0,
+            'total_pages'  => 0,
+            'current_page' => $page,
+            'per_page'     => $per_page,
+        );
+
+        if ($taxonomy === '' || !taxonomy_exists($taxonomy)) {
+            return $empty;
+        }
+
+        $query_args = array(
+            'taxonomy'   => $taxonomy,
+            'hide_empty' => false,
+            'orderby'    => 'name',
+            'order'      => 'ASC',
+        );
+        if ($search !== '') {
+            $query_args['search'] = $search;
+        }
+
+        $raw_terms = get_terms($query_args);
+        if (is_wp_error($raw_terms) || empty($raw_terms)) {
+            return $empty;
+        }
+
+        $ordered = LATWAITT_Term_Strings::order_terms_hierarchically($raw_terms, $is_hierarchical);
+
+        // When filtering by translation status, evaluate statuses across all
+        // matching terms first so pagination totals are accurate. Otherwise
+        // compute statuses only for the visible slice.
+        if ($status_filter !== '' && !empty($target_languages)) {
+            $all_terms = wp_list_pluck($ordered, 'term');
+            $statuses  = LATWAITT_Term_Strings::get_terms_language_statuses($all_terms, $target_languages);
+
+            $ordered = array_values(array_filter($ordered, function ($entry) use ($statuses, $target_languages, $status_filter) {
+                $tid = (int) $entry['term']->term_id;
+                $all_done = true;
+                $any_missing = false;
+
+                foreach ($target_languages as $lang) {
+                    $st = isset($statuses[$tid][$lang]['state']) ? $statuses[$tid][$lang]['state'] : 'unseen';
+                    if ($st !== 'translated') {
+                        $all_done    = false;
+                        $any_missing = true;
+                    }
+                }
+
+                if ($status_filter === 'translated_all') {
+                    return $all_done;
+                }
+                if ($status_filter === 'untranslated_any') {
+                    return $any_missing;
+                }
+                return true;
+            }));
+        } else {
+            $statuses = null;
+        }
+
+        $total       = count($ordered);
+        $total_pages = $total > 0 ? (int) ceil($total / $per_page) : 0;
+        $page        = $total_pages > 0 ? min($page, $total_pages) : 1;
+        $slice       = array_slice($ordered, ($page - 1) * $per_page, $per_page);
+
+        if (empty($slice)) {
+            return array(
+                'items'        => array(),
+                'total'        => $total,
+                'total_pages'  => $total_pages,
+                'current_page' => $page,
+                'per_page'     => $per_page,
+            );
+        }
+
+        $slice_terms = wp_list_pluck($slice, 'term');
+        if ($statuses === null && !empty($target_languages)) {
+            $statuses = LATWAITT_Term_Strings::get_terms_language_statuses($slice_terms, $target_languages);
+        }
+
+        $term_ids    = array_map(function ($t) { return (int) $t->term_id; }, $slice_terms);
+        $active_jobs = LATWAITT()->queue->get_active_jobs_for('trp_term_job', $term_ids);
+
+        $items = array();
+        foreach ($slice as $entry) {
+            $term  = $entry['term'];
+            $tid   = (int) $term->term_id;
+            $langs = array();
+
+            foreach ($target_languages as $lang) {
+                $st_info      = isset($statuses[$tid][$lang]) ? $statuses[$tid][$lang] : array('state' => 'unseen', 'untranslated' => 0);
+                $queue_status = isset($active_jobs[$tid][$lang]) ? (string) $active_jobs[$tid][$lang] : '';
+                $label        = isset($active_languages[$lang]['display_name']) ? (string) $active_languages[$lang]['display_name'] : $lang;
+
+                $langs[] = array(
+                    'code'         => $lang,
+                    'label'        => $label,
+                    'state'        => $st_info['state'],
+                    'queue_status' => $queue_status,
+                    'untranslated' => (int) $st_info['untranslated'],
+                );
+            }
+
+            $items[] = array(
+                'term'         => $term,
+                'depth'        => $entry['depth'],
+                'ancestor_ids' => $entry['ancestor_ids'],
+                'has_children' => $entry['has_children'],
+                'langs'        => $langs,
+            );
+        }
+
+        return array(
+            'items'        => $items,
+            'total'        => $total,
+            'total_pages'  => $total_pages,
+            'current_page' => $page,
+            'per_page'     => $per_page,
+        );
+    }
+
+    /**
+     * Matching term IDs for "Select all N terms that match the filters".
+     *
+     * @param string   $taxonomy
+     * @param string[] $target_languages
+     * @param string   $status_filter
+     * @param string   $search
+     * @param int      $limit
+     * @return array{ids:int[],total:int,capped:bool}
+     */
+    public function get_matching_term_ids($taxonomy, array $target_languages, $status_filter = '', $search = '', $limit = 1000) {
+        $taxonomies = LATWAITT_Term_Strings::get_translatable_taxonomies();
+        if (!isset($taxonomies[$taxonomy])) {
+            return array('ids' => array(), 'total' => 0, 'capped' => false);
+        }
+
+        $query_args = array(
+            'taxonomy'   => $taxonomy,
+            'hide_empty' => false,
+            'orderby'    => 'name',
+            'order'      => 'ASC',
+        );
+        if ($search !== '') {
+            $query_args['search'] = $search;
+        }
+
+        $raw_terms = get_terms($query_args);
+        if (is_wp_error($raw_terms) || empty($raw_terms)) {
+            return array('ids' => array(), 'total' => 0, 'capped' => false);
+        }
+
+        $ordered = LATWAITT_Term_Strings::order_terms_hierarchically($raw_terms, !empty($taxonomies[$taxonomy]['hierarchical']));
+        $terms   = wp_list_pluck($ordered, 'term');
+
+        if ($status_filter !== '' && !empty($target_languages)) {
+            $statuses = LATWAITT_Term_Strings::get_terms_language_statuses($terms, $target_languages);
+            $terms    = array_values(array_filter($terms, function ($term) use ($statuses, $target_languages, $status_filter) {
+                $tid         = (int) $term->term_id;
+                $all_done    = true;
+                $any_missing = false;
+                foreach ($target_languages as $lang) {
+                    $st = isset($statuses[$tid][$lang]['state']) ? $statuses[$tid][$lang]['state'] : 'unseen';
+                    if ($st !== 'translated') {
+                        $all_done    = false;
+                        $any_missing = true;
+                    }
+                }
+                if ($status_filter === 'translated_all') {
+                    return $all_done;
+                }
+                if ($status_filter === 'untranslated_any') {
+                    return $any_missing;
+                }
+                return true;
+            }));
+        }
+
+        $ids   = array_map(function ($t) { return (int) $t->term_id; }, $terms);
+        $total = count($ids);
+        $limit = max(1, (int) $limit);
+
+        return array(
+            'ids'    => array_slice($ids, 0, $limit),
+            'total'  => $total,
+            'capped' => $total > $limit,
+        );
+    }
+
+    public function render_taxonomy_translation() {
+        // Advance history backfill when the screen offering "keep LATW" opens.
+        LATWAITT_String_Registry::backfill_step();
+
+        $latwaitt_trp_active       = LATWAITT_TRP_Service::is_trp_active();
+        $latwaitt_target_languages = get_option('latwaitt_target_languages', array());
+        $latwaitt_active_languages = LATWAITT_TRP_Service::get_active_languages();
+        $latwaitt_taxonomies       = LATWAITT_Term_Strings::get_translatable_taxonomies();
+
+        // phpcs:disable WordPress.Security.NonceVerification.Recommended -- display-only filters
+        $latwaitt_current_tax   = isset($_GET['taxonomy']) ? sanitize_key(wp_unslash($_GET['taxonomy'])) : '';
+        $latwaitt_status_filter = isset($_GET['status_filter']) ? sanitize_key(wp_unslash($_GET['status_filter'])) : '';
+        $latwaitt_search        = isset($_GET['s']) ? sanitize_text_field(wp_unslash($_GET['s'])) : '';
+        $latwaitt_paged         = max(1, isset($_GET['paged']) ? absint($_GET['paged']) : 1);
+        $latwaitt_per_page_raw  = isset($_GET['per_page']) ? intval(wp_unslash($_GET['per_page'])) : 20;
+        $latwaitt_per_page      = in_array($latwaitt_per_page_raw, array(20, 50, 100, 200), true) ? $latwaitt_per_page_raw : 20;
+        $latwaitt_queue_paged   = max(1, isset($_GET['queue_paged']) ? absint($_GET['queue_paged']) : 1);
+        // phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+        if (!isset($latwaitt_taxonomies[$latwaitt_current_tax])) {
+            $latwaitt_current_tax = LATWAITT_Term_Strings::default_taxonomy($latwaitt_taxonomies);
+        }
+
+        if (!in_array($latwaitt_status_filter, array('', 'untranslated_any', 'translated_all'), true)) {
+            $latwaitt_status_filter = '';
+        }
+
+        $latwaitt_current_tax_info = isset($latwaitt_taxonomies[$latwaitt_current_tax]) ? $latwaitt_taxonomies[$latwaitt_current_tax] : array();
+
+        $latwaitt_terms_data = array(
+            'items'        => array(),
+            'total'        => 0,
+            'total_pages'  => 0,
+            'current_page' => 1,
+            'per_page'     => $latwaitt_per_page,
+        );
+
+        if ($latwaitt_trp_active && !empty($latwaitt_target_languages) && $latwaitt_current_tax !== '') {
+            $latwaitt_terms_data = $this->get_taxonomy_terms_page(
+                $latwaitt_current_tax,
+                (array) $latwaitt_target_languages,
+                $latwaitt_active_languages,
+                $latwaitt_status_filter,
+                $latwaitt_search,
+                $latwaitt_paged,
+                $latwaitt_per_page,
+                !empty($latwaitt_current_tax_info['hierarchical'])
+            );
+            $latwaitt_paged = (int) $latwaitt_terms_data['current_page'];
+        }
+
+        $latwaitt_queue_data     = LATWAITT()->queue->get_queue_items($latwaitt_queue_paged, 20);
+        $latwaitt_queue_items    = $latwaitt_queue_data['items'];
+        $latwaitt_base_url       = admin_url('admin.php?page=latwaitt-taxonomy-translation');
+        $latwaitt_queue_base_url = add_query_arg(array(
+            'taxonomy'      => $latwaitt_current_tax,
+            'status_filter' => $latwaitt_status_filter,
+            's'             => $latwaitt_search,
+            'per_page'      => $latwaitt_per_page,
+            'paged'         => $latwaitt_paged,
+        ), $latwaitt_base_url);
+
+        include LATWAITT_PLUGIN_DIR . 'admin/views/taxonomy-translation.php';
     }
 
     /* ------------------------------------------------------------------

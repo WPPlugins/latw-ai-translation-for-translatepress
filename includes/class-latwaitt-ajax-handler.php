@@ -53,6 +53,10 @@ class LATWAITT_AJAX_Handler {
         add_action('wp_ajax_latwaitt_queue_string_translations', array($this, 'queue_string_translations'));
         add_action('wp_ajax_latwaitt_get_string_batch_details', array($this, 'get_string_batch_details'));
 
+        // Taxonomy translation
+        add_action('wp_ajax_latwaitt_queue_term_translations', array($this, 'queue_term_translations'));
+        add_action('wp_ajax_latwaitt_get_matching_term_ids', array($this, 'get_matching_term_ids'));
+
         // Review notice
         add_action('wp_ajax_latwaitt_dismiss_review_notice', array($this, 'dismiss_review_notice'));
     }
@@ -420,6 +424,180 @@ class LATWAITT_AJAX_Handler {
     }
 
     /* ------------------------------------------------------------------
+     * Taxonomies
+     * ------------------------------------------------------------------ */
+
+    /**
+     * Queue taxonomy term translations (single or bulk, normal or Translate Again).
+     */
+    public function queue_term_translations() {
+        try {
+            $this->authorize();
+
+            if (!LATWAITT_LLM_Factory::has_api_key()) {
+                throw new Exception(esc_html(LATWAITT_LLM_Factory::missing_api_key_message()));
+            }
+
+            if (!LATWAITT_TRP_Service::is_trp_active()) {
+                throw new Exception(esc_html__('TranslatePress is not active.', 'latw-ai-translation-for-translatepress'));
+            }
+
+            // phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in authorize()
+            $taxonomy         = isset($_POST['taxonomy']) ? sanitize_key(wp_unslash($_POST['taxonomy'])) : '';
+            $term_ids         = isset($_POST['term_ids']) ? array_values(array_unique(array_filter(array_map('intval', (array) wp_unslash($_POST['term_ids']))))) : array();
+            $target_languages = isset($_POST['target_languages']) ? array_values(array_unique(array_filter(array_map('sanitize_text_field', (array) wp_unslash($_POST['target_languages']))))) : array();
+            $force_full       = isset($_POST['force_full']) && absint(wp_unslash($_POST['force_full'])) === 1;
+            $again_scope      = isset($_POST['again_scope']) ? sanitize_key(wp_unslash($_POST['again_scope'])) : '';
+            $keep_corrections = $force_full && $again_scope !== 'all';
+            $keep_latw        = $keep_corrections && $again_scope === 'keep_latw';
+            // phpcs:enable WordPress.Security.NonceVerification.Missing
+
+            $taxonomies = LATWAITT_Term_Strings::get_translatable_taxonomies();
+            if ($taxonomy === '' || !isset($taxonomies[$taxonomy])) {
+                throw new Exception(esc_html__('Invalid taxonomy', 'latw-ai-translation-for-translatepress'));
+            }
+
+            if (empty($term_ids) || empty($target_languages)) {
+                throw new Exception(esc_html__('Invalid parameters', 'latw-ai-translation-for-translatepress'));
+            }
+
+            if ($keep_latw) {
+                $this->require_registry_ready();
+            }
+
+            $source_lang      = LATWAITT_TRP_Service::get_default_language();
+            $active_jobs      = LATWAITT()->queue->get_active_jobs_for('trp_term_job', $term_ids);
+            $queued_count     = 0;
+            $up_to_date_count = 0;
+            $errors           = array();
+
+            foreach ($term_ids as $term_id) {
+                foreach ($target_languages as $target_lang) {
+                    if ($target_lang === $source_lang) {
+                        continue;
+                    }
+
+                    // Skip pairs that already have an in-flight job.
+                    if (!empty($active_jobs[$term_id][$target_lang])) {
+                        continue;
+                    }
+
+                    $queue_ids = LATWAITT_TRP_Service::dispatch_term_translation(
+                        $term_id,
+                        $taxonomy,
+                        $target_lang,
+                        'on-demand',
+                        $force_full,
+                        $keep_corrections,
+                        $keep_latw
+                    );
+
+                    if (is_wp_error($queue_ids)) {
+                        $code = $queue_ids->get_error_code();
+                        $this->logger->error('Error dispatching term ' . $term_id . ' (' . $taxonomy . ') -> ' . $target_lang . ': [' . $code . '] ' . $queue_ids->get_error_message());
+
+                        if ($code === 'trp_missing') {
+                            throw new Exception(esc_html($queue_ids->get_error_message()));
+                        }
+
+                        $errors[] = $queue_ids->get_error_message();
+                        continue;
+                    }
+
+                    if (LATWAITT_TRP_Service::$last_up_to_date) {
+                        $up_to_date_count++;
+                        continue;
+                    }
+
+                    $queued_count += count($queue_ids);
+                }
+            }
+
+            if ($queued_count === 0 && $up_to_date_count > 0) {
+                wp_send_json_success(array(
+                    'message' => $keep_latw
+                        ? sprintf(
+                            /* translators: %d: Number of translations in which every string was translated with LATW or corrected by hand */
+                            _n('%d translation has no machine translations to replace — every string in it was translated with LATW or corrected by hand, and those were kept.', '%d translations have no machine translations to replace — every string in them was translated with LATW or corrected by hand, and those were kept.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
+                            $up_to_date_count
+                        )
+                        : ($keep_corrections
+                        ? sprintf(
+                            /* translators: %d: Number of translations in which every string was corrected by hand */
+                            _n('%d translation has no machine translations to replace — every string in it was corrected by hand, and those were kept.', '%d translations have no machine translations to replace — every string in them was corrected by hand, and those were kept.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
+                            $up_to_date_count
+                        )
+                        : sprintf(
+                            /* translators: %d: Number of translations that needed no update */
+                            _n('%d translation was already complete — nothing was left to translate.', '%d translations were already complete — nothing was left to translate.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
+                            $up_to_date_count
+                        )),
+                    'queued_count'     => 0,
+                    'up_to_date_count' => $up_to_date_count,
+                    'errors'           => array_values(array_unique($errors)),
+                ));
+            }
+
+            if ($queued_count === 0) {
+                throw new Exception(esc_html(
+                    !empty($errors)
+                        ? implode('; ', array_unique($errors))
+                        : __('No translations were queued. Please check the logs for details.', 'latw-ai-translation-for-translatepress')
+                ));
+            }
+
+            $message = sprintf(
+                /* translators: %d: Number of translations added to queue */
+                _n('%d translation added to queue.', '%d translations added to queue.', $queued_count, 'latw-ai-translation-for-translatepress'),
+                $queued_count
+            );
+
+            wp_send_json_success(array(
+                'message'          => $message,
+                'queued_count'     => $queued_count,
+                'up_to_date_count' => $up_to_date_count,
+                'errors'           => array_values(array_unique($errors)),
+            ));
+
+        } catch (Throwable $e) {
+            $this->bail($e, 'queue_term_translations');
+        }
+    }
+
+    /**
+     * All term IDs matching the Taxonomy Translation screen's active filters
+     * (capped at RETRANSLATE_SELECT_LIMIT) for "Select all matching terms".
+     */
+    public function get_matching_term_ids() {
+        try {
+            $this->authorize();
+
+            // phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in authorize()
+            $taxonomy      = isset($_POST['taxonomy']) ? sanitize_key(wp_unslash($_POST['taxonomy'])) : '';
+            $status_filter = isset($_POST['status_filter']) ? sanitize_key(wp_unslash($_POST['status_filter'])) : '';
+            $search        = isset($_POST['s']) ? sanitize_text_field(wp_unslash($_POST['s'])) : '';
+            // phpcs:enable WordPress.Security.NonceVerification.Missing
+
+            $taxonomies = LATWAITT_Term_Strings::get_translatable_taxonomies();
+            if ($taxonomy === '' || !isset($taxonomies[$taxonomy])) {
+                throw new Exception(esc_html__('Invalid taxonomy', 'latw-ai-translation-for-translatepress'));
+            }
+
+            if (!in_array($status_filter, array('', 'untranslated_any', 'translated_all'), true)) {
+                $status_filter = '';
+            }
+
+            $target_languages = get_option('latwaitt_target_languages', array());
+
+            wp_send_json_success(
+                LATWAITT()->admin->get_matching_term_ids($taxonomy, (array) $target_languages, $status_filter, $search, self::RETRANSLATE_SELECT_LIMIT)
+            );
+        } catch (Throwable $e) {
+            $this->bail($e, 'get_matching_term_ids');
+        }
+    }
+
+    /* ------------------------------------------------------------------
      * Strings
      * ------------------------------------------------------------------ */
 
@@ -598,6 +776,7 @@ class LATWAITT_AJAX_Handler {
             'status'       => $status,
             'search'       => isset($filters['s']) ? (string) $filters['s'] : '',
             'placement'    => isset($filters['placement']) ? (string) $filters['placement'] : '',
+            'show_noise'   => !empty($filters['show_noise']),
             'target_langs' => get_option('latwaitt_target_languages', array()),
         ), LATWAITT_String_Translator::BULK_LIMIT * 20);
 

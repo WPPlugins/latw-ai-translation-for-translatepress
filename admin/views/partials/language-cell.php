@@ -35,9 +35,10 @@ $latwaitt_lc_langs     = isset($latwaitt_lc_langs) ? (array) $latwaitt_lc_langs 
 $latwaitt_lc_cb_class  = isset($latwaitt_lc_cb_class) ? $latwaitt_lc_cb_class : 'latwaitt-select-lang';
 $latwaitt_lc_all_class = isset($latwaitt_lc_all_class) ? $latwaitt_lc_all_class : 'latwaitt-select-all-langs';
 
-// Posts are addressed by a numeric id, strings by a typed id ('r123') — so the
-// id attribute differs per screen and the JS for each keys off its own one.
-$latwaitt_lc_id_name  = isset($latwaitt_lc_string_id) ? 'data-string-id' : 'data-post-id';
+// Posts are addressed by a numeric id, terms by data-term-id, strings by a
+// typed id ('r123') — so the id attribute differs per screen and each screen's
+// JS keys off its own one.
+$latwaitt_lc_id_name  = isset($latwaitt_lc_id_attr) ? (string) $latwaitt_lc_id_attr : (isset($latwaitt_lc_string_id) ? 'data-string-id' : 'data-post-id');
 $latwaitt_lc_id_value = isset($latwaitt_lc_string_id) ? $latwaitt_lc_string_id : $latwaitt_lc_object_id;
 
 // "All languages" mirrors the per-language defaults: it is ticked when every

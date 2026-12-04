@@ -269,6 +269,7 @@ class LATWAITT_Settings {
             'latwaitt_editor_button_enabled',
             'latwaitt_engine_model',
             LATWAITT_Image_Strings::OPTION_WITH_PAGES,
+            LATWAITT_SEO_Strings::OPTION_WITH_PAGES,
         );
 
         foreach ($text_options as $option) {
@@ -510,6 +511,13 @@ class LATWAITT_Settings {
 
             update_option(LATWAITT_Image_Strings::OPTION_WITH_PAGES, isset($_POST[LATWAITT_Image_Strings::OPTION_WITH_PAGES]) ? 'yes' : 'no');
             $touched[] = LATWAITT_Image_Strings::OPTION_WITH_PAGES;
+
+            // Disabled while TranslatePress SEO Pack is inactive, so not
+            // posted: preserve the default ('yes') for when SEO Pack is enabled.
+            if (LATWAITT_SEO_Strings::is_seo_pack_active()) {
+                update_option(LATWAITT_SEO_Strings::OPTION_WITH_PAGES, isset($_POST[LATWAITT_SEO_Strings::OPTION_WITH_PAGES]) ? 'yes' : 'no');
+                $touched[] = LATWAITT_SEO_Strings::OPTION_WITH_PAGES;
+            }
 
             // Only a value the select offered: the same catalogue the
             // TranslatePress settings box validates against.

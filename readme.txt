@@ -3,7 +3,7 @@ Contributors: szymon0zawadzki
 Tags: translatepress, ai translation, automatic translation, auto translate, openai
 Requires at least: 6.2
 Tested up to: 7.2
-Stable tag: 1.2.4
+Stable tag: 1.3.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -348,6 +348,12 @@ The version you have keeps working, but you stop receiving updates until you ren
 
 == Changelog ==
 
+= 1.3.0 =
+* **New: Taxonomy Translation screen.** Translate WooCommerce product categories, tags, product attributes, blog categories and custom taxonomies individually or in bulk from a dedicated **Taxonomy Translation** screen. Each job translates the term's name, upper description, theme lower descriptions (including Flatsome category blocks), category images and SEO metadata without pulling in unrelated product-grid or sidebar strings. Supports missing-only mode and Translate Again (including keeping LATW translations and hand corrections), hierarchical subcategory selection, 20–200 items per page and "Select all matching terms".
+* **New: SEO metadata translation.** Settings > Translation > SEO Metadata translates rendered SEO titles, meta descriptions and Open Graph / Twitter tags (Rank Math, Yoast SEO, AIOSEO, SEOPress and WordPress defaults) automatically with Pages and Taxonomy Translation jobs. Enabled by default when the TranslatePress SEO Pack add-on is active. Slugs are never changed automatically.
+* **Improvement: exclude URLs and timestamps from String Translation.** Raw image/file URLs, generated timestamps, numeric dates and strings without letters are hidden from Page strings and skipped in bulk selection by default; tick "Show URLs & timestamps" in the filter bar whenever you want to inspect them.
+* Fix: searching or changing items per page on the String Translation screen while Status was set to "All" reset the status filter back to "Missing any target".
+
 = 1.2.4 =
 * **New: Translate Again can keep the translations made with LATW.** A third choice, "Machine translations, except those made with LATW", replaces translations from other engines and fills in what is missing, but leaves every string LATW has already translated as it is — including text a product shares with other products. Nothing is paid for twice and finished translations stop changing. On the Pages screen and the String Translation screen.
 * **New: leave image texts out of page translations.** Settings > Translation > Image Texts translates pages without their images' alt texts, captions and titles, for example while you are still replacing images. Translate them later from the String Translation screen with "Appears in: Images".
@@ -390,6 +396,9 @@ The version you have keeps working, but you stop receiving updates until you ren
 * First release.
 
 == Upgrade Notice ==
+
+= 1.3.0 =
+Adds a dedicated Taxonomy Translation screen (WooCommerce product categories, tags, attributes and custom taxonomies), automatic SEO metadata translation when TranslatePress SEO Pack is active, noise filtering for URLs and timestamps in String Translation, and a fix for the "All" status filter on search.
 
 = 1.2.4 =
 Translate Again gets a third choice that keeps the translations LATW already made. It becomes available a few minutes after updating, once the plugin has read its earlier translations.

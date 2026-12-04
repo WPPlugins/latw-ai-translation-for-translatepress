@@ -34,12 +34,13 @@ $latwaitt_pg_paged       = isset($latwaitt_pg_paged) ? max(1, (int) $latwaitt_pg
 $latwaitt_pg_per_page    = isset($latwaitt_pg_per_page) ? (int) $latwaitt_pg_per_page : 20;
 $latwaitt_pg_show_size   = isset($latwaitt_pg_show_size) ? (bool) $latwaitt_pg_show_size : true;
 $latwaitt_pg_form_id     = isset($latwaitt_pg_form_id) ? $latwaitt_pg_form_id : 'latwaitt-filter-form';
+$latwaitt_pg_sizes       = isset($latwaitt_pg_sizes) && is_array($latwaitt_pg_sizes) ? $latwaitt_pg_sizes : array(20, 50, 100);
 ?>
 <div class="tablenav-pages">
     <?php if ($latwaitt_pg_show_size): ?>
         <label class="screen-reader-text" for="latwaitt-per-page"><?php esc_html_e('Items per page', 'latw-ai-translation-for-translatepress'); ?></label>
         <select name="per_page" id="latwaitt-per-page" form="<?php echo esc_attr($latwaitt_pg_form_id); ?>" onchange="this.form.submit()">
-            <?php foreach (array(20, 50, 100) as $latwaitt_pg_size): ?>
+            <?php foreach ($latwaitt_pg_sizes as $latwaitt_pg_size): ?>
                 <option value="<?php echo esc_attr($latwaitt_pg_size); ?>" <?php selected($latwaitt_pg_per_page, $latwaitt_pg_size); ?>>
                     <?php
                     printf(

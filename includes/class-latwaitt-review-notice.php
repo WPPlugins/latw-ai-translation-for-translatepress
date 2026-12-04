@@ -265,12 +265,16 @@ class LATWAITT_Review_Notice {
      * @return int Always at least 1, so a row never counts as nothing.
      */
     private static function count_units($row) {
-        foreach (array('fields_translated', 'source_strings_json') as $column) {
+        $columns = (isset($row['element_type']) && $row['element_type'] === 'trp_term_job')
+            ? array('source_strings_json')
+            : array('fields_translated', 'source_strings_json');
+
+        foreach ($columns as $column) {
             if (empty($row[$column])) {
                 continue;
             }
 
-            $decoded = json_decode($row[$column], true);
+            $decoded = is_array($row[$column]) ? $row[$column] : json_decode((string) $row[$column], true);
             if (is_array($decoded) && $decoded) {
                 return count($decoded);
             }

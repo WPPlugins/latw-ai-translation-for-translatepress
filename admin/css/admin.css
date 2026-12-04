@@ -1406,12 +1406,36 @@
 .latwaitt-ui .wrap .latwaitt-filter-bar .button {
     min-height: 36px;
 }
-/* String Translation: options too long for the 200px filter width */
+/* String & Taxonomy Translation: options too long for the 200px filter width */
 .latwaitt-ui .wrap .latwaitt-filter-label #latwaitt-filter-placement,
-.latwaitt-ui .wrap #latwaitt-strings-mode {
+.latwaitt-ui .wrap .latwaitt-filter-label #latwaitt-filter-taxonomy,
+.latwaitt-ui .wrap #latwaitt-strings-mode,
+.latwaitt-ui .wrap #latwaitt-tax-mode {
     max-width: 340px;
     min-height: 36px;
     font-size: 13.5px;
+}
+.latwaitt-ui .wrap .latwaitt-filter-checkbox,
+.latwaitt-ui .wrap .latwaitt-tax-children-toggle {
+    cursor: pointer;
+    color: var(--lt-ink-2);
+}
+.latwaitt-ui .wrap .latwaitt-term-indent {
+    color: var(--lt-faint);
+    font-weight: 400;
+}
+.latwaitt-ui .wrap .latwaitt-term-desc {
+    margin-top: 3px;
+    font-size: 12.5px;
+    line-height: 1.45;
+    color: var(--lt-muted);
+    overflow-wrap: break-word;
+}
+.latwaitt-ui .wrap .latwaitt-translations-panel > .latwaitt-lang-legend {
+    margin: 0;
+    padding: 8px 18px 10px;
+    border-top: 1px solid var(--lt-line);
+    list-style: none;
 }
 
 /* String Translation: "select all that match the filters" bar */
