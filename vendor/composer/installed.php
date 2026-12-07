@@ -3,7 +3,7 @@
         'name' => 'szymon0zawadzki/latw-ai-translation-for-translatepress',
         'pretty_version' => 'dev-main',
         'version' => 'dev-main',
-        'reference' => 'f09721989ca4231c72d976c16258d27f9968064f',
+        'reference' => 'fb7a09bdf4a4b6c5b11f0023ea2eafd14a503ce6',
         'type' => 'wordpress-plugin',
         'install_path' => __DIR__ . '/../../',
         'aliases' => array(),
@@ -13,7 +13,7 @@
         'szymon0zawadzki/latw-ai-translation-for-translatepress' => array(
             'pretty_version' => 'dev-main',
             'version' => 'dev-main',
-            'reference' => 'f09721989ca4231c72d976c16258d27f9968064f',
+            'reference' => 'fb7a09bdf4a4b6c5b11f0023ea2eafd14a503ce6',
             'type' => 'wordpress-plugin',
             'install_path' => __DIR__ . '/../../',
             'aliases' => array(),

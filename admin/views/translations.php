@@ -360,6 +360,7 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                             $latwaitt_lc_cb_class  = 'latwaitt-select-lang';
                             $latwaitt_lc_all_class = 'latwaitt-select-all-langs';
                             $latwaitt_lc_blocked   = $latwaitt_blocked;
+                            $latwaitt_lc_preview   = array('type' => 'post');
                             include LATWAITT_PLUGIN_DIR . 'admin/views/partials/language-cell.php';
                             ?>
                         </td>

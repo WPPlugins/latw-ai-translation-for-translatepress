@@ -1296,6 +1296,267 @@
             });
         });
 
+        // ========================================
+        // STRINGS PREVIEW (Pages, Taxonomy Translation)
+        // ========================================
+        // Read-only: every string of one page or term in one language, its
+        // translation and status, and whether a translation started now would
+        // send it. The server works that out for every mode at once
+        // (LATWAITT_TRP_Service::preview_strings()), so switching the mode
+        // here only re-reads what it sent.
+        var preview = { type: '', id: 0, taxonomy: '', langs: [], lang: '', mode: '', filter: 'all', data: null, xhr: null };
+        var PREVIEW_MODES = [
+            { value: '',          key: 'modeMissing',  fallback: 'Missing translations only' },
+            { value: 'machine',   key: 'modeMachine',  fallback: 'Translate again: machine translations only' },
+            { value: 'keep_latw', key: 'modeKeepLatw', fallback: 'Translate again: machine translations, except those made with LATW' },
+            { value: 'all',       key: 'modeAll',      fallback: 'Translate again: everything, from scratch' }
+        ];
+        var PREVIEW_STATUSES = {
+            missing: { key: 'statusMissing', fallback: 'Not translated' },
+            machine: { key: 'statusMachine', fallback: 'Translated automatically', hint: 'statusMachineHint' },
+            latw:    { key: 'statusLatw',    fallback: 'Translated with LATW' },
+            manual:  { key: 'statusManual',  fallback: 'Translated by hand', hint: 'statusManualHint' }
+        };
+        var PREVIEW_REASONS = {
+            translated: { key: 'reasonTranslated', fallback: 'Kept: already translated' },
+            manual:     { key: 'reasonManual',     fallback: 'Kept: translated by hand. Only “everything, from scratch” replaces it.' },
+            latw:       { key: 'reasonLatw',       fallback: 'Kept: translated with LATW' },
+            duplicate:  { key: 'reasonDuplicate',  fallback: 'Sent once: the same text appears above' }
+        };
+
+        function ensurePreviewModal() {
+            var $m = $('#latwaitt-preview-modal');
+            if ($m.length) return $m;
+
+            var modes = '';
+            $.each(PREVIEW_MODES, function(_i, m) {
+                modes += '<option value="' + escHtml(m.value) + '">' + escHtml(latwaittText(m.key, m.fallback)) + '</option>';
+            });
+
+            $m = $(
+                '<div id="latwaitt-preview-modal" class="latwaitt-modal latwaitt-preview" style="display:none;" role="dialog" aria-modal="true" aria-labelledby="latwaitt-preview-title">' +
+                    '<div class="latwaitt-modal-overlay"></div>' +
+                    '<div class="latwaitt-modal-content">' +
+                        '<div class="latwaitt-modal-header">' +
+                            '<h2 id="latwaitt-preview-title"></h2>' +
+                            '<button type="button" class="latwaitt-modal-close" aria-label="' + escHtml(latwaittText('close', 'Close')) + '">×</button>' +
+                        '</div>' +
+                        '<div class="latwaitt-modal-body">' +
+                            '<div class="latwaitt-preview-toolbar">' +
+                                '<div class="latwaitt-preview-langs" role="group" aria-label="' + escHtml(latwaittText('previewLanguages', 'Language')) + '"></div>' +
+                                '<label class="latwaitt-preview-mode">' +
+                                    '<span>' + escHtml(latwaittText('previewMode', 'If you translate now with')) + '</span>' +
+                                    '<select>' + modes + '</select>' +
+                                '</label>' +
+                            '</div>' +
+                            '<div class="latwaitt-preview-notes"></div>' +
+                            '<div class="latwaitt-preview-filters" role="group"></div>' +
+                            '<p class="latwaitt-preview-summary"></p>' +
+                            '<div class="latwaitt-preview-table"></div>' +
+                            '<p class="latwaitt-preview-readonly">' + escHtml(latwaittText('previewReadOnly', 'Read-only. Nothing is sent or changed here; to correct a translation, use TranslatePress’s translation editor.')) + '</p>' +
+                        '</div>' +
+                    '</div>' +
+                '</div>'
+            ).appendTo('body');
+
+            $m.find('.latwaitt-modal-overlay, .latwaitt-modal-close').on('click', closePreview);
+            $m.on('keydown', function(e) {
+                if (e.key === 'Escape') closePreview();
+            });
+            $m.on('click', '.latwaitt-preview-lang', function() {
+                var lang = String($(this).attr('data-lang'));
+                if (lang !== preview.lang) {
+                    preview.lang = lang;
+                    loadPreview();
+                }
+            });
+            $m.on('change', '.latwaitt-preview-mode select', function() {
+                preview.mode = String($(this).val() || '');
+                renderPreview();
+            });
+            $m.on('click', '.latwaitt-preview-filter', function() {
+                preview.filter = String($(this).attr('data-filter'));
+                renderPreview();
+            });
+            return $m;
+        }
+
+        function closePreview() {
+            if (preview.xhr) preview.xhr.abort();
+            $('#latwaitt-preview-modal').fadeOut(150);
+            if (preview.opener) $(preview.opener).trigger('focus');
+        }
+
+        function renderPreviewLangs() {
+            var html = '';
+            $.each(preview.langs, function(_i, l) {
+                var on = l.code === preview.lang;
+                html += '<button type="button" class="latwaitt-preview-lang' + (on ? ' is-current' : '') + '" data-lang="' + escHtml(l.code) + '" aria-pressed="' + (on ? 'true' : 'false') + '">' + escHtml(l.label) + '</button>';
+            });
+            $('#latwaitt-preview-modal .latwaitt-preview-langs').html(html);
+        }
+
+        function loadPreview() {
+            var $m = ensurePreviewModal();
+            renderPreviewLangs();
+            preview.data = null;
+            $m.find('.latwaitt-preview-notes, .latwaitt-preview-filters, .latwaitt-preview-summary').empty();
+            $m.find('.latwaitt-preview-table').html('<p>' + escHtml(latwaittText('loading', 'Loading…')) + '</p>');
+
+            if (preview.xhr) preview.xhr.abort();
+            preview.xhr = $.ajax({
+                url: latwaittAdmin.ajax_url,
+                type: 'POST',
+                data: {
+                    action: 'latwaitt_preview_strings',
+                    _wpnonce: latwaittAdmin.nonce,
+                    object_type: preview.type,
+                    object_id: preview.id,
+                    taxonomy: preview.taxonomy,
+                    target_lang: preview.lang
+                }
+            }).done(function(resp) {
+                if (!resp || !resp.success) {
+                    $m.find('.latwaitt-preview-table').html('<p class="latwaitt-text-error">' + escHtml(resp && resp.data && resp.data.message ? resp.data.message : latwaittText('error', 'Error')) + '</p>');
+                    return;
+                }
+                preview.data = resp.data;
+                $('#latwaitt-preview-title').text(latwaittText('previewTitle', 'Strings of “%s”').replace('%s', resp.data.title));
+
+                // Not offered before LATW knows which translations are its own;
+                // the queue handlers refuse it then too.
+                var $keep = $m.find('.latwaitt-preview-mode option[value="keep_latw"]');
+                $keep.prop('disabled', !resp.data.registry_ready);
+                if (!resp.data.registry_ready && preview.mode === 'keep_latw') {
+                    preview.mode = 'machine';
+                }
+                $m.find('.latwaitt-preview-mode select').val(preview.mode);
+
+                var notes = '';
+                $.each(resp.data.notes || [], function(_i, n) {
+                    notes += '<div class="notice notice-info inline"><p>' + escHtml(n) + '</p></div>';
+                });
+                $m.find('.latwaitt-preview-notes').html(notes);
+                renderPreview();
+            }).fail(function(_x, st, err) {
+                if (st === 'abort') return;
+                $m.find('.latwaitt-preview-table').html('<p class="latwaitt-text-error">' + escHtml(latwaittText('requestFailed', 'The request failed: %s').replace('%s', err || st)) + '</p>');
+            });
+        }
+
+        function renderPreview() {
+            var $m = $('#latwaitt-preview-modal');
+            var d = preview.data;
+            if (!d) return;
+
+            var mode = preview.mode;
+            var c = d.counts;
+            var filters = [
+                { id: 'all',     label: latwaittText('filterAll', 'All'), count: c.total },
+                { id: 'send',    label: latwaittText('willSend', 'Will be sent'), count: c.send[mode] },
+                { id: 'missing', label: latwaittText('statusMissing', 'Not translated'), count: c.missing },
+                { id: 'machine', label: latwaittText('statusMachine', 'Translated automatically'), count: c.machine },
+                { id: 'latw',    label: latwaittText('statusLatw', 'Translated with LATW'), count: c.latw },
+                { id: 'manual',  label: latwaittText('statusManual', 'Translated by hand'), count: c.manual }
+            ];
+            var fhtml = '';
+            $.each(filters, function(_i, f) {
+                var on = preview.filter === f.id;
+                fhtml += '<button type="button" class="latwaitt-preview-filter' + (on ? ' is-current' : '') + '" data-filter="' + f.id + '" aria-pressed="' + (on ? 'true' : 'false') + '">' +
+                    escHtml(f.label) + ' <span class="latwaitt-preview-count">' + Number(f.count || 0) + '</span></button>';
+            });
+            $m.find('.latwaitt-preview-filters').html(fhtml);
+
+            $m.find('.latwaitt-preview-summary').text(
+                latwaittText('previewSummary', '%1$d of %2$d strings would be sent.')
+                    .replace('%1$d', Number(c.send[mode] || 0))
+                    .replace('%2$d', Number(c.total || 0))
+            );
+
+            if (!d.items.length) {
+                $m.find('.latwaitt-preview-table').empty();
+                return;
+            }
+
+            var rows = '';
+            $.each(d.items, function(i, it) {
+                var sends = !!it.send[mode];
+                if (preview.filter === 'send' ? !sends : (preview.filter !== 'all' && it.status !== preview.filter)) {
+                    return;
+                }
+                var st = PREVIEW_STATUSES[it.status] || PREVIEW_STATUSES.missing;
+                var hint = st.hint ? latwaittText(st.hint, '') : '';
+                var verdict;
+                if (sends) {
+                    verdict = '<span class="latwaitt-preview-send is-send">' + escHtml(latwaittText('willSend', 'Will be sent')) + '</span>';
+                } else {
+                    var r = PREVIEW_REASONS[it.reason[mode]] || PREVIEW_REASONS.translated;
+                    verdict = '<span class="latwaitt-preview-send">' + escHtml(latwaittText(r.key, r.fallback)) + '</span>';
+                }
+                rows += '<tr class="' + (sends ? 'is-send' : 'is-kept') + '">' +
+                    '<td class="latwaitt-preview-num">' + (i + 1) + '</td>' +
+                    '<td><div class="latwaitt-preview-text">' + escHtml(it.source) + '</div></td>' +
+                    '<td><div class="latwaitt-preview-text">' + (it.translation === '' ? '<span class="latwaitt-preview-none">—</span>' : escHtml(it.translation)) + '</div></td>' +
+                    '<td><span class="latwaitt-preview-status is-' + escHtml(it.status) + '"' + (hint ? ' title="' + escHtml(hint) + '"' : '') + '>' + escHtml(latwaittText(st.key, st.fallback)) + '</span></td>' +
+                    '<td>' + verdict + '</td>' +
+                    '</tr>';
+            });
+
+            if (rows === '') {
+                $m.find('.latwaitt-preview-table').html('<p class="latwaitt-preview-empty">' + escHtml(latwaittText('previewEmptyFilter', 'No strings in this view.')) + '</p>');
+                return;
+            }
+
+            $m.find('.latwaitt-preview-table').html(
+                '<table class="wp-list-table widefat fixed striped"><thead><tr>' +
+                    '<th class="latwaitt-preview-num">#</th>' +
+                    '<th>' + escHtml(latwaittText('colSource', 'Source')) + '</th>' +
+                    '<th>' + escHtml(latwaittText('colTranslation', 'Translation')) + '</th>' +
+                    '<th class="latwaitt-preview-col-status">' + escHtml(latwaittText('colStatus', 'Status')) + '</th>' +
+                    '<th class="latwaitt-preview-col-send">' + escHtml(latwaittText('colSendNow', 'If you translate now')) + '</th>' +
+                '</tr></thead><tbody>' + rows + '</tbody></table>'
+            );
+        }
+
+        $(document).on('click', '.latwaitt-preview-strings', function(e) {
+            e.preventDefault();
+            var $btn = $(this);
+            var $cell = $btn.closest('.latwaitt-language-checkboxes');
+            var langs = [];
+            var first = '';
+
+            // The languages of the row, as its chips show them.
+            $cell.find('.latwaitt-lang-checkbox-label[data-lang-code]').each(function() {
+                var $chip = $(this);
+                var code = String($chip.attr('data-lang-code'));
+                var $label = $chip.clone();
+                $label.find('span, input').remove();
+                langs.push({ code: code, label: $.trim($label.text()) || code });
+                if (first === '' && $chip.find('input').attr('data-state') !== 'translated') {
+                    first = code;
+                }
+            });
+            if (!langs.length) return;
+
+            // The Taxonomy Translation screen's mode, when there is one.
+            var $mode = $('#latwaitt-tax-mode');
+
+            preview.type = String($btn.attr('data-object-type'));
+            preview.id = parseInt($btn.attr('data-object-id'), 10) || 0;
+            preview.taxonomy = String($btn.attr('data-taxonomy') || '');
+            preview.langs = langs;
+            preview.lang = first || langs[0].code;
+            preview.mode = $mode.length ? String($mode.val() || '') : '';
+            preview.filter = 'all';
+            preview.opener = this;
+
+            var $m = ensurePreviewModal();
+            $('#latwaitt-preview-title').text(latwaittText('previewTitle', 'Strings of “%s”').replace('%s', $.trim($btn.closest('tr').find('.row-title, .column-primary strong a').first().text())));
+            $m.fadeIn(150);
+            $m.find('.latwaitt-modal-close').trigger('focus');
+            loadPreview();
+        });
+
         $(document).on('click', '.latwaitt-cancel-translation', function() {
             var $button = $(this);
             var translationId = $button.data('translation-id');

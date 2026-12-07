@@ -1773,6 +1773,8 @@ class LATWAITT_TRP_Service {
 
         LATWAITT_String_Translator::ensure_dictionary_rows($orig_ids, $target_lang);
 
+        // The strings preview (self::preview_strings()) mirrors this
+        // selection: change it there too.
         $statuses            = self::page_statuses($again_mode);
         $id_placeholders     = implode(', ', array_fill(0, count($orig_ids), '%d'));
         $status_placeholders = implode(', ', array_fill(0, count($statuses), '%d'));
@@ -2072,6 +2074,8 @@ class LATWAITT_TRP_Service {
             // our cleanup after the save must never remove the corrected one.
             // Translate Again replaces the correction too, so it skips nothing;
             // its machine-only variant keeps the guard.
+            // The strings preview (self::preview_strings()) mirrors this
+            // selection: change it there too.
             // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only
             $sql = "SELECT d.id, d.original, d.original_id, d.block_type, d.status
                     FROM %i d
@@ -2986,6 +2990,299 @@ class LATWAITT_TRP_Service {
         }
 
         return self::again_keeps_corrections($again_mode) ? self::machine_statuses() : array(self::status_not_translated());
+    }
+
+    /* ------------------------------------------------------------------
+     * Preview — what a job would send, read-only
+     * ------------------------------------------------------------------ */
+
+    /**
+     * The modes the strings preview answers for, keyed the way the screens
+     * send again_scope ('' is a normal job, missing translations only).
+     *
+     * @return array<string,string> again_scope => again mode.
+     */
+    public static function preview_modes() {
+        return array(
+            ''          => '',
+            'machine'   => self::MODE_AGAIN_MACHINE,
+            'keep_latw' => self::MODE_AGAIN_KEEP_LATW,
+            'all'       => self::MODE_AGAIN,
+        );
+    }
+
+    /**
+     * The strings of one post in one language, each with its translation, its
+     * status and whether a job started now would send it — in every mode.
+     *
+     * Read-only, unlike dispatch_page_translation(): the page is not opened
+     * when TranslatePress has not read it, its <head> SEO strings are not
+     * refreshed and no dictionary row is created. A string with no row yet is
+     * shown as not translated, which is what the job would make of it.
+     *
+     * The strings are those collect_page_rows() reads: the ones TranslatePress
+     * linked to the post plus self::extra_page_originals().
+     *
+     * @param int    $post_id
+     * @param string $target_lang
+     * @return array|WP_Error self::preview_strings()'s items.
+     */
+    public static function preview_post_strings($post_id, $target_lang) {
+        global $wpdb;
+
+        $query = self::query();
+        if (!$query) {
+            return new WP_Error('trp_missing', __('TranslatePress is not active.', 'latw-ai-translation-for-translatepress'));
+        }
+
+        $post_id    = (int) $post_id;
+        $meta_table = $query->get_table_name_for_original_meta();
+        $orig_table = $query->get_table_name_for_original_strings();
+        $originals  = array();
+
+        if (self::valid_table_name($meta_table) && self::valid_table_name($orig_table) && self::table_exists($meta_table) && self::table_exists($orig_table)) {
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- TranslatePress tables, read for an admin preview
+            $linked = $wpdb->get_results($wpdb->prepare(
+                'SELECT DISTINCT o.id, o.original
+                 FROM %i m
+                 INNER JOIN %i o ON o.id = m.original_id
+                 WHERE m.meta_key = %s
+                   AND m.meta_value = %s
+                 ORDER BY o.id ASC',
+                $meta_table,
+                $orig_table,
+                $query->get_meta_key_for_post_parent_id(),
+                (string) $post_id
+            ), ARRAY_A);
+
+            foreach ((array) $linked as $row) {
+                $originals[(int) $row['id']] = (string) $row['original'];
+            }
+        }
+
+        $originals += self::extra_page_originals($post_id);
+
+        // In reading order, as the job sends them.
+        $prepared = self::prepare_page_payload($post_id, $originals, false);
+
+        return self::preview_strings($prepared['payload'], $target_lang);
+    }
+
+    /**
+     * The strings of one taxonomy term in one language: as
+     * self::preview_post_strings(), for the originals collect_term_rows()
+     * reads. The term's archive is not opened.
+     *
+     * @param WP_Term $term
+     * @param string  $target_lang
+     * @return array|WP_Error
+     */
+    public static function preview_term_strings(WP_Term $term, $target_lang) {
+        if (!self::query()) {
+            return new WP_Error('trp_missing', __('TranslatePress is not active.', 'latw-ai-translation-for-translatepress'));
+        }
+
+        return self::preview_strings(LATWAITT_Term_Strings::originals_for_term($term), $target_lang);
+    }
+
+    /**
+     * Each original with its translation in one language, its status and, per
+     * mode of self::preview_modes(), whether a job would send it and if not,
+     * why.
+     *
+     * The verdict mirrors what collect_page_rows() and collect_term_rows()
+     * select, then dedupe_rows() and, for the keep-LATW mode,
+     * LATWAITT_String_Registry::without_latw_rows(): a row is read when its
+     * status is one of self::page_statuses() for the mode and its block is not
+     * retired; an original corrected by hand in any of its rows is skipped
+     * by every mode but self::MODE_AGAIN; the same text is sent once. A change
+     * to those queries has to be made here too, or the preview stops telling
+     * the truth.
+     *
+     * @param array<int,string> $originals   original id => text, in the order to show.
+     * @param string            $target_lang
+     * @return array{items:array,counts:array}
+     */
+    private static function preview_strings(array $originals, $target_lang) {
+        global $wpdb;
+
+        $query   = self::query();
+        $human   = (int) $query->get_constant_human_reviewed();
+        $retired = self::block_type_deprecated();
+
+        $rows_by_original = array();
+        $dict_table       = self::dictionary_table($target_lang);
+
+        // No table yet: TranslatePress creates it on the first job, so every
+        // string is simply not translated.
+        if (!empty($originals) && $dict_table !== '' && self::table_exists($dict_table)) {
+            foreach (array_chunk(array_map('intval', array_keys($originals)), 500) as $chunk) {
+                $in = implode(', ', array_fill(0, count($chunk), '%d'));
+
+                // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders only
+                $sql = "SELECT id, original_id, translated, status, block_type
+                        FROM %i
+                        WHERE original_id IN ({$in})
+                        ORDER BY id ASC";
+
+                // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- fixed fragments, values bound through prepare(); TranslatePress table, read for an admin preview
+                $rows = $wpdb->get_results($wpdb->prepare($sql, array_merge(array($dict_table), $chunk)), ARRAY_A);
+
+                foreach ((array) $rows as $row) {
+                    $rows_by_original[(int) $row['original_id']][] = $row;
+                }
+            }
+        }
+
+        // Which machine translations are LATW's.
+        $machine_ids = array();
+        foreach ($rows_by_original as $rows) {
+            foreach ($rows as $row) {
+                if ((int) $row['status'] !== $human && (int) $row['status'] !== self::status_not_translated()) {
+                    $machine_ids[] = (int) $row['id'];
+                }
+            }
+        }
+        $latw = empty($machine_ids) ? array() : LATWAITT_String_Registry::latw_rows(LATWAITT_String_Registry::KIND_REGULAR, $target_lang, $machine_ids);
+
+        $modes      = self::preview_modes();
+        $sent_texts = array_fill_keys(array_keys($modes), array());
+        $counts     = array(
+            'total'   => 0,
+            'missing' => 0,
+            'machine' => 0,
+            'latw'    => 0,
+            'manual'  => 0,
+            'send'    => array_fill_keys(array_keys($modes), 0),
+        );
+        $items = array();
+
+        foreach ($originals as $original_id => $text) {
+            $original_id = (int) $original_id;
+            $text        = (string) $text;
+
+            if (trim($text) === '') {
+                continue;
+            }
+
+            $rows      = isset($rows_by_original[$original_id]) ? $rows_by_original[$original_id] : array();
+            $live      = array();
+            $corrected = null;
+
+            foreach ($rows as $row) {
+                if ((int) $row['status'] === $human && ($corrected === null || (int) $corrected['block_type'] === $retired)) {
+                    $corrected = $row;
+                }
+                if ((int) $row['block_type'] !== $retired) {
+                    $live[] = $row;
+                }
+            }
+
+            // Only retired blocks left: TranslatePress counts it as done and
+            // no job reads it.
+            if (!empty($rows) && empty($live)) {
+                continue;
+            }
+
+            $machine = null;
+            foreach ($live as $row) {
+                if ((int) $row['status'] !== $human && (int) $row['status'] !== self::status_not_translated() && trim((string) $row['translated']) !== '') {
+                    $machine = $row;
+                    break;
+                }
+            }
+
+            if ($corrected !== null) {
+                $status = 'manual';
+                $shown  = $corrected;
+            } elseif ($machine !== null) {
+                $status = isset($latw[(int) $machine['id']]) ? 'latw' : 'machine';
+                $shown  = $machine;
+            } else {
+                $status = 'missing';
+                $shown  = !empty($live) ? $live[0] : null;
+            }
+
+            $send   = array();
+            $reason = array();
+
+            foreach ($modes as $scope => $again_mode) {
+                $verdict = self::preview_verdict($live, $corrected !== null, $latw, $again_mode);
+
+                // dedupe_rows(): the same text is sent, and paid for, once.
+                if ($verdict === '' && isset($sent_texts[$scope][$text])) {
+                    $verdict = 'duplicate';
+                }
+                if ($verdict === '') {
+                    $sent_texts[$scope][$text] = true;
+                    $counts['send'][$scope]++;
+                }
+
+                $send[$scope]   = $verdict === '';
+                $reason[$scope] = $verdict;
+            }
+
+            $counts['total']++;
+            $counts[$status]++;
+
+            $items[] = array(
+                'original_id' => $original_id,
+                'row_id'      => $shown !== null ? (int) $shown['id'] : 0,
+                'source'      => $text,
+                'translation' => $shown !== null && $status !== 'missing' ? (string) $shown['translated'] : '',
+                'status'      => $status,
+                'send'        => $send,
+                'reason'      => $reason,
+            );
+        }
+
+        return array(
+            'items'  => $items,
+            'counts' => $counts,
+        );
+    }
+
+    /**
+     * Whether a job in one mode would send an original, from its dictionary
+     * rows: '' when it would, otherwise why not — 'translated', 'manual' or
+     * 'latw'. See self::preview_strings() for the queries it mirrors.
+     *
+     * @param array  $live       The original's rows that are not retired blocks, by id.
+     * @param bool   $corrected  Whether any of its rows is a hand correction.
+     * @param array  $latw       Row id => true for LATW's translations.
+     * @param string $again_mode
+     * @return string
+     */
+    private static function preview_verdict(array $live, $corrected, array $latw, $again_mode) {
+        // No row yet: the job creates it, untranslated, and sends it.
+        if (empty($live)) {
+            return '';
+        }
+
+        if ($corrected && $again_mode !== self::MODE_AGAIN) {
+            return 'manual';
+        }
+
+        $statuses = self::page_statuses($again_mode);
+        $first    = null;
+
+        foreach ($live as $row) {
+            if (in_array((int) $row['status'], $statuses, true)) {
+                $first = $row;
+                break;
+            }
+        }
+
+        if ($first === null) {
+            return 'translated';
+        }
+
+        // The row that survives dedupe_rows() is the one without_latw_rows() checks.
+        if ($again_mode === self::MODE_AGAIN_KEEP_LATW && isset($latw[(int) $first['id']])) {
+            return 'latw';
+        }
+
+        return '';
     }
 
     /**

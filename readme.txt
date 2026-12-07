@@ -3,7 +3,7 @@ Contributors: szymon0zawadzki
 Tags: translatepress, ai translation, automatic translation, auto translate, openai
 Requires at least: 6.2
 Tested up to: 7.2
-Stable tag: 1.3.0
+Stable tag: 1.3.1
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -75,6 +75,7 @@ Whatever TranslatePress itself collects and lets you translate:
 * TranslatePress translation engine: translate new text on the fly as pages are opened
 * Pages screen: untranslated strings per page and per language, one-click translation into several languages
 * Translate Again: translate a finished page again, replacing its machine translations and keeping your hand corrections, replacing only the machine translations LATW did not make, or replacing everything from scratch. Its window lists 20, 50, 100 or 200 pages at a time
+* Preview strings: next to the languages of every page and taxonomy term, see each string with its translation and who made it (not translated, translated automatically, translated with LATW, translated by hand), and which strings a translation would send in each mode, before anything is sent
 * String Translation screen: page strings and theme and plugin strings, translated in batches. Filter for text shared by the whole site (sidebar, menus, header, footer) or for image texts (alt texts, captions, titles), select everything that matches, and translate it again with the same choices as on the Pages screen
 * Image texts: translated together with the page by default. Switch that off under Settings > Translation to translate pages first and their images' texts later, from the String Translation screen
 * **Translate with AI** in the TranslatePress visual editor: fill a single translation, check it, then save
@@ -255,6 +256,8 @@ Not unless you ask it to. A normal translation only fills in strings TranslatePr
 
 The confirmation says which one is about to run before anything is sent. To add only the missing translations, use Translate on the Pages list instead.
 
+To see beforehand what a choice would replace, click **Preview strings** next to the languages of a page on the Pages screen or of a term on the Taxonomy Translation screen. It lists every string with its translation and its status, and for the choice you pick says which strings would be sent and why the others are kept. It sends and changes nothing. A string TranslatePress marks as translated by hand is shown as such even if you never corrected it yourself, for example because it was saved in TranslatePress's translation editor; only "Everything, from scratch" replaces it.
+
 With Pro, an assistant connected over MCP can also correct the translation of a string you point it to. That changes only the string named, and a string you corrected by hand is replaced only after the assistant shows you your correction and you confirm. Its correction is then kept like one of yours.
 
 = Why are my sidebar, menus, header or footer not translated with the page? =
@@ -348,6 +351,9 @@ The version you have keeps working, but you stop receiving updates until you ren
 
 == Changelog ==
 
+= 1.3.1 =
+* **New: Preview strings on the Pages and Taxonomy Translation screens.** A button next to the languages of every page and term shows each string with its translation and who made it: not translated, translated automatically, translated with LATW or translated by hand. Pick a translation mode and it shows which strings would be sent and why the others would be kept, before you send anything.
+
 = 1.3.0 =
 * **New: Taxonomy Translation screen.** Translate WooCommerce product categories, tags, product attributes, blog categories and custom taxonomies individually or in bulk from a dedicated **Taxonomy Translation** screen. Each job translates the term's name, upper description, theme lower descriptions (including Flatsome category blocks), category images and SEO metadata without pulling in unrelated product-grid or sidebar strings. Supports missing-only mode and Translate Again (including keeping LATW translations and hand corrections), hierarchical subcategory selection, 20–200 items per page and "Select all matching terms".
 * **New: SEO metadata translation.** Settings > Translation > SEO Metadata translates rendered SEO titles, meta descriptions and Open Graph / Twitter tags (Rank Math, Yoast SEO, AIOSEO, SEOPress and WordPress defaults) automatically with Pages and Taxonomy Translation jobs. Enabled by default when the TranslatePress SEO Pack add-on is active. Slugs are never changed automatically.
@@ -396,6 +402,9 @@ The version you have keeps working, but you stop receiving updates until you ren
 * First release.
 
 == Upgrade Notice ==
+
+= 1.3.1 =
+Adds Preview strings on the Pages and Taxonomy Translation screens: see every string, its translation and who made it, and what a translation would send, before you send it. Nothing changes for translations already on your site.
 
 = 1.3.0 =
 Adds a dedicated Taxonomy Translation screen (WooCommerce product categories, tags, attributes and custom taxonomies), automatic SEO metadata translation when TranslatePress SEO Pack is active, noise filtering for URLs and timestamps in String Translation, and a fix for the "All" status filter on search.

@@ -22,6 +22,10 @@
  *                                 page yet: selectable, no icon or count)
  * - $latwaitt_lc_cb_class  string css class for the per-language checkbox
  * - $latwaitt_lc_all_class string css class for the "all languages" checkbox
+ * - $latwaitt_lc_preview   array  optional: [ type => 'post'|'term', taxonomy? ]
+ *                                 adds the read-only strings preview button
+ *                                 (admin.js). Unset after use, so the next
+ *                                 include does not inherit it.
  *
  * @package LATW_AI_Translation_For_TranslatePress
  */
@@ -131,4 +135,17 @@ foreach ($latwaitt_lc_langs as $latwaitt_lc_lang) {
             <?php endif; ?>
         </label>
     <?php endforeach; ?>
+
+    <?php if (!empty($latwaitt_lc_preview['type']) && !empty($latwaitt_lc_langs)): ?>
+        <button type="button" class="latwaitt-preview-strings"
+                data-object-type="<?php echo esc_attr($latwaitt_lc_preview['type']); ?>"
+                data-object-id="<?php echo esc_attr($latwaitt_lc_object_id); ?>"
+                <?php if (!empty($latwaitt_lc_preview['taxonomy'])): ?>data-taxonomy="<?php echo esc_attr($latwaitt_lc_preview['taxonomy']); ?>"<?php endif; ?>
+                title="<?php esc_attr_e('See every string, its translation and what a translation would send', 'latw-ai-translation-for-translatepress'); ?>">
+            <svg viewBox="0 0 16 16" width="13" height="13" aria-hidden="true" focusable="false"><path d="M1.2 8s2.5-4.6 6.8-4.6S14.8 8 14.8 8s-2.5 4.6-6.8 4.6S1.2 8 1.2 8z" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linejoin="round"/><circle cx="8" cy="8" r="2.1" fill="none" stroke="currentColor" stroke-width="1.4"/></svg>
+            <?php esc_html_e('Preview strings', 'latw-ai-translation-for-translatepress'); ?>
+        </button>
+    <?php endif; ?>
 </div>
+<?php
+unset($latwaitt_lc_preview);

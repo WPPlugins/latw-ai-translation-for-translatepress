@@ -340,6 +340,7 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                             $latwaitt_lc_langs     = $latwaitt_item['langs'];
                             $latwaitt_lc_cb_class  = 'latwaitt-term-lang-cb';
                             $latwaitt_lc_all_class = 'latwaitt-term-select-all-langs';
+                            $latwaitt_lc_preview   = array('type' => 'term', 'taxonomy' => $latwaitt_current_tax);
                             unset($latwaitt_lc_string_id);
                             include LATWAITT_PLUGIN_DIR . 'admin/views/partials/language-cell.php';
                             ?>

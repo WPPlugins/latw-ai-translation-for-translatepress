@@ -530,6 +530,35 @@ class LATWAITT_Admin {
                 'close'             => __('Close', 'latw-ai-translation-for-translatepress'),
                 'error'             => __('Error', 'latw-ai-translation-for-translatepress'),
                 'unsavedChanges'    => __('Unsaved changes', 'latw-ai-translation-for-translatepress'),
+
+                // The strings preview window (Pages and Taxonomy Translation),
+                // whose table admin.js builds. The mode labels are the
+                // Taxonomy Translation screen's own.
+                /* translators: %s: title of the page or name of the term whose strings are shown */
+                'previewTitle'       => __('Strings of “%s”', 'latw-ai-translation-for-translatepress'),
+                'previewMode'        => __('If you translate now with', 'latw-ai-translation-for-translatepress'),
+                'modeMissing'        => __('Missing translations only', 'latw-ai-translation-for-translatepress'),
+                'modeMachine'        => __('Translate again: machine translations only', 'latw-ai-translation-for-translatepress'),
+                'modeKeepLatw'       => __('Translate again: machine translations, except those made with LATW', 'latw-ai-translation-for-translatepress'),
+                'modeAll'            => __('Translate again: everything, from scratch', 'latw-ai-translation-for-translatepress'),
+                'filterAll'          => __('All', 'latw-ai-translation-for-translatepress'),
+                'statusMissing'      => __('Not translated', 'latw-ai-translation-for-translatepress'),
+                'statusMachine'      => __('Translated automatically', 'latw-ai-translation-for-translatepress'),
+                'statusLatw'         => __('Translated with LATW', 'latw-ai-translation-for-translatepress'),
+                'statusManual'       => __('Translated by hand', 'latw-ai-translation-for-translatepress'),
+                'statusMachineHint'  => __('A machine translation LATW did not make, such as one from TranslatePress AI or another engine.', 'latw-ai-translation-for-translatepress'),
+                'statusManualHint'   => __('TranslatePress marks this string as corrected by hand, for example because it was saved in its translation editor.', 'latw-ai-translation-for-translatepress'),
+                'willSend'           => __('Will be sent', 'latw-ai-translation-for-translatepress'),
+                'reasonTranslated'   => __('Kept: already translated', 'latw-ai-translation-for-translatepress'),
+                'reasonManual'       => __('Kept: translated by hand. Only “everything, from scratch” replaces it.', 'latw-ai-translation-for-translatepress'),
+                'reasonLatw'         => __('Kept: translated with LATW', 'latw-ai-translation-for-translatepress'),
+                'reasonDuplicate'    => __('Sent once: the same text appears above', 'latw-ai-translation-for-translatepress'),
+                /* translators: 1: number of strings a translation started now would send, 2: number of all strings shown */
+                'previewSummary'     => __('%1$d of %2$d strings would be sent.', 'latw-ai-translation-for-translatepress'),
+                'previewReadOnly'    => __('Read-only. Nothing is sent or changed here; to correct a translation, use TranslatePress’s translation editor.', 'latw-ai-translation-for-translatepress'),
+                'previewEmptyFilter' => __('No strings in this view.', 'latw-ai-translation-for-translatepress'),
+                'colSendNow'         => __('If you translate now', 'latw-ai-translation-for-translatepress'),
+                'previewLanguages'   => __('Language', 'latw-ai-translation-for-translatepress'),
             ),
         )));
     }

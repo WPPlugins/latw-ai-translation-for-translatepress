@@ -57,6 +57,9 @@ class LATWAITT_AJAX_Handler {
         add_action('wp_ajax_latwaitt_queue_term_translations', array($this, 'queue_term_translations'));
         add_action('wp_ajax_latwaitt_get_matching_term_ids', array($this, 'get_matching_term_ids'));
 
+        // Strings preview, from the Pages and Taxonomy Translation screens
+        add_action('wp_ajax_latwaitt_preview_strings', array($this, 'preview_strings'));
+
         // Review notice
         add_action('wp_ajax_latwaitt_dismiss_review_notice', array($this, 'dismiss_review_notice'));
     }
@@ -594,6 +597,97 @@ class LATWAITT_AJAX_Handler {
             );
         } catch (Throwable $e) {
             $this->bail($e, 'get_matching_term_ids');
+        }
+    }
+
+    /* ------------------------------------------------------------------
+     * Strings preview (Pages and Taxonomy Translation)
+     * ------------------------------------------------------------------ */
+
+    /**
+     * The strings of one post or term in one language, with their
+     * translations, their status and what a job would send in each mode.
+     *
+     * Read-only: it writes nothing, not even the dictionary rows or the
+     * page read a job would make (LATWAITT_TRP_Service::preview_post_strings()).
+     */
+    public function preview_strings() {
+        try {
+            $this->authorize();
+
+            if (!LATWAITT_TRP_Service::is_trp_active()) {
+                throw new Exception(esc_html__('TranslatePress is not active.', 'latw-ai-translation-for-translatepress'));
+            }
+
+            // phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in authorize()
+            $object_type = isset($_POST['object_type']) ? sanitize_key(wp_unslash($_POST['object_type'])) : '';
+            $object_id   = isset($_POST['object_id']) ? absint(wp_unslash($_POST['object_id'])) : 0;
+            $taxonomy    = isset($_POST['taxonomy']) ? sanitize_key(wp_unslash($_POST['taxonomy'])) : '';
+            $target_lang = isset($_POST['target_lang']) ? sanitize_text_field(wp_unslash($_POST['target_lang'])) : '';
+            // phpcs:enable WordPress.Security.NonceVerification.Missing
+
+            if ($object_id <= 0 || !LATWAITT_TRP_Service::is_translation_language($target_lang)) {
+                throw new Exception(esc_html__('Invalid parameters', 'latw-ai-translation-for-translatepress'));
+            }
+
+            $notes = array();
+
+            if ($object_type === 'term') {
+                $taxonomies = LATWAITT_Term_Strings::get_translatable_taxonomies();
+                if ($taxonomy === '' || !isset($taxonomies[$taxonomy])) {
+                    throw new Exception(esc_html__('Invalid taxonomy', 'latw-ai-translation-for-translatepress'));
+                }
+
+                $term = get_term($object_id, $taxonomy);
+                if (!$term instanceof WP_Term) {
+                    throw new Exception(esc_html__('Term not found.', 'latw-ai-translation-for-translatepress'));
+                }
+
+                $title  = $term->name;
+                $result = LATWAITT_TRP_Service::preview_term_strings($term, $target_lang);
+
+                if (get_term_meta($term->term_id, LATWAITT_Term_Strings::DIRTY_META, true) === '1') {
+                    $notes[] = __('This term has changed since TranslatePress last read it. LATW reads it again when you translate it, so the list may change.', 'latw-ai-translation-for-translatepress');
+                }
+            } elseif ($object_type === 'post') {
+                $post = get_post($object_id);
+                if (!$post instanceof WP_Post) {
+                    throw new Exception(esc_html__('Post not found.', 'latw-ai-translation-for-translatepress'));
+                }
+
+                $title  = get_the_title($post);
+                $result = LATWAITT_TRP_Service::preview_post_strings($post->ID, $target_lang);
+            } else {
+                throw new Exception(esc_html__('Invalid parameters', 'latw-ai-translation-for-translatepress'));
+            }
+
+            if (is_wp_error($result)) {
+                throw new Exception(esc_html($result->get_error_message()));
+            }
+
+            if (empty($result['items'])) {
+                $notes[] = $object_type === 'term'
+                    ? __('TranslatePress has not read this term yet, so there are no strings to show. LATW opens its page once when you translate it.', 'latw-ai-translation-for-translatepress')
+                    : __('TranslatePress has not read this page yet, so there are no strings to show. LATW opens it once when you translate it.', 'latw-ai-translation-for-translatepress');
+            }
+
+            $registry_ready = LATWAITT_String_Registry::is_ready();
+            if (!$registry_ready && !empty($result['items'])) {
+                $notes[] = __('LATW is still reading which translations it made earlier, so some of them may show as machine translations from another engine.', 'latw-ai-translation-for-translatepress');
+            }
+
+            wp_send_json_success(array(
+                // Term names are stored HTML-encoded ("Audio &amp; Radio"); the
+                // screen puts the title in as text, so it is decoded here.
+                'title'          => html_entity_decode(wp_strip_all_tags((string) $title), ENT_QUOTES, 'UTF-8'),
+                'target_lang'    => $target_lang,
+                'items'          => $result['items'],
+                'counts'         => $result['counts'],
+                'registry_ready' => $registry_ready,
+                'notes'          => $notes,
+            ));
+        } catch (Throwable $e) {
+            $this->bail($e, 'preview_strings');
         }
     }
 
