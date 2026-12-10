@@ -416,9 +416,27 @@ if (!isset($latwaitt_tabs[$latwaitt_current_tab])) {
                             <?php esc_html_e('Translate SEO metadata (title, meta description, Open Graph & Twitter)', 'latw-ai-translation-for-translatepress'); ?>
                         </label>
                         <?php if ($latwaitt_seo_pack_active): ?>
-                            <p class="description"><?php esc_html_e('Translates rendered SEO titles, meta descriptions, and Open Graph / Twitter tags (Rank Math, Yoast SEO, AIOSEO, SEOPress, and WordPress defaults) automatically with Pages and Taxonomy Translation jobs. Slugs are never changed automatically.', 'latw-ai-translation-for-translatepress'); ?></p>
+                            <p class="description"><?php esc_html_e('Translates rendered SEO titles, meta descriptions, and Open Graph / Twitter tags (Rank Math, Yoast SEO, AIOSEO, SEOPress, and WordPress defaults) automatically with Pages and Taxonomy Translation jobs.', 'latw-ai-translation-for-translatepress'); ?></p>
                         <?php else: ?>
                             <p class="description"><?php esc_html_e('Requires the TranslatePress SEO Pack add-on. Without SEO Pack, TranslatePress does not translate page titles or meta descriptions on the frontend. Once SEO Pack is active, this option turns on automatically.', 'latw-ai-translation-for-translatepress'); ?></p>
+                        <?php endif; ?>
+                    </td>
+                </tr>
+                <?php $latwaitt_slugs_available = LATWAITT_Slug_Strings::is_available(); ?>
+                <tr>
+                    <th scope="row">
+                        <label for="latwaitt_translate_slugs"><?php esc_html_e('URL slugs', 'latw-ai-translation-for-translatepress'); ?></label>
+                    </th>
+                    <td>
+                        <label>
+                            <?php // Disabled here and refused in LATWAITT_Slug_Strings::is_enabled() and the save handler: both are needed. ?>
+                            <input type="checkbox" name="<?php echo esc_attr(LATWAITT_Slug_Strings::OPTION); ?>" id="latwaitt_translate_slugs" value="1"
+                                   <?php checked((string) get_option(LATWAITT_Slug_Strings::OPTION, '1') !== '0'); ?> <?php disabled(!$latwaitt_slugs_available); ?>>
+                            <?php esc_html_e('Give translated pages and categories a translated URL slug, made from their translated title', 'latw-ai-translation-for-translatepress'); ?>
+                        </label>
+                        <p class="description"><?php esc_html_e('Only missing slugs are added: a URL that already has a translated slug is never changed, so links and search results that use it keep working. The original-language URL keeps working too, because TranslatePress SEO Pack redirects it to the translated one.', 'latw-ai-translation-for-translatepress'); ?></p>
+                        <?php if (!$latwaitt_slugs_available): ?>
+                            <p class="description"><?php esc_html_e('Requires TranslatePress SEO Pack.', 'latw-ai-translation-for-translatepress'); ?></p>
                         <?php endif; ?>
                     </td>
                 </tr>
@@ -543,7 +561,7 @@ if (!isset($latwaitt_tabs[$latwaitt_current_tab])) {
                             ?>
                         </p>
                         <p class="description">
-                            <?php esc_html_e('Translated URL slugs need the TranslatePress SEO Pack add-on; with it, TranslatePress sends slugs to the engine selected there.', 'latw-ai-translation-for-translatepress'); ?>
+                            <?php esc_html_e('When TranslatePress SEO Pack translates URL slugs automatically, it sends them to the engine selected in TranslatePress, so to this model when this plugin is selected. Pages and categories translated from this plugin\'s own screens get their slugs from the URL slugs option above instead, made from the translated title.', 'latw-ai-translation-for-translatepress'); ?>
                         </p>
                     </td>
                 </tr>

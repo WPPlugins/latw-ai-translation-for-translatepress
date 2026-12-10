@@ -97,6 +97,7 @@ foreach ($latwaitt_options as $latwaitt_option) {
 
 delete_transient('latwaitt_response_checker_lock');
 delete_transient('latwaitt_local_work_open');
+delete_transient('latwaitt_request_worker_lock');
 // Written by 1.2.1 and 1.2.2 only; sites that ran them still carry it.
 delete_post_meta_by_key('_latwaitt_excerpt_seen');
 delete_post_meta_by_key('_latwaitt_seo_texts');
@@ -108,6 +109,7 @@ delete_metadata('term', 0, '_latwaitt_term_dirty', '', true);
 // Deactivation clears these too; clearing them here as well means uninstall
 // does not depend on how the plugin was switched off first.
 wp_clear_scheduled_hook('latwaitt_check_response_statuses');
+wp_clear_scheduled_hook('latwaitt_prepare_requested');
 wp_clear_scheduled_hook('latwaitt_daily_maintenance');
 
 // Purge log files last, so the steps above could still write to them.

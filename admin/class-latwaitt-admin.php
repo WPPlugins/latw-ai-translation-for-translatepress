@@ -30,6 +30,7 @@ class LATWAITT_Admin {
         add_action('admin_menu', array($this, 'add_admin_menu'));
         add_action('admin_notices', array($this, 'api_key_notice'));
         add_action('admin_enqueue_scripts', array($this, 'enqueue_scripts'));
+        add_action('admin_enqueue_scripts', array($this, 'dequeue_foreign_scripts'), 100);
         add_filter('admin_body_class', array($this, 'admin_body_class'));
         add_filter('plugin_action_links_' . LATWAITT_PLUGIN_BASENAME, array($this, 'plugin_action_links'));
     }
@@ -140,6 +141,61 @@ class LATWAITT_Admin {
     public static function page_header_close() {
         echo '</div></div><hr class="wp-header-end">';
         self::render_cron_stalled_banner();
+    }
+
+    /**
+     * The bulk actions of a listing, the same on every screen: one action is
+     * a single button ("Translate Selected…"), two or more an action select
+     * and Apply. The options of an action are asked in its window
+     * (partials/translate-modal.php for 'translate'), never beside the button.
+     *
+     * admin.js handles a click on Apply: 'translate' opens the screen's
+     * translate window, any other action is announced with the jQuery event
+     * `latwaitt:bulk-action` (action, { screen, context, $button }) for the
+     * add-on that registered it.
+     *
+     * @param string $screen    'pages', 'taxonomy', 'media' or 'strings'.
+     * @param string $context   Post type, taxonomy, string type, or ''.
+     * @param string $status_id Id of the inline status next to the button, or ''.
+     * @param string $after     Markup an older seam printed for this area
+     *                          (latwaitt_translations_table_actions), already
+     *                          escaped by whoever printed it.
+     */
+    public static function render_bulk_actions($screen, $context = '', $status_id = '', $after = '') {
+        // The Pages screen translates from each row; bulk translation there is
+        // the add-on's, which adds 'translate' through the filter below.
+        $latwaitt_bulk_actions = array();
+        if ($screen !== 'pages') {
+            $latwaitt_bulk_actions['translate'] = array(
+                'label'  => __('Translate', 'latw-ai-translation-for-translatepress'),
+                'button' => __('Translate Selected…', 'latw-ai-translation-for-translatepress'),
+            );
+        }
+
+        /**
+         * The bulk actions of a listing.
+         *
+         * Each entry: key => [ label (in the select), button (optional, the
+         * button's text when it is the only action), disabled (bool),
+         * title (optional, why it is disabled) ]. 'translate' is handled by
+         * the core; for any other key the core triggers the jQuery event
+         * `latwaitt:bulk-action` on document with (action, { screen,
+         * context, $button }). A disabled entry is presentation only: the
+         * endpoint behind it must refuse the request too.
+         *
+         * @param array  $actions The actions so far.
+         * @param string $screen  'pages', 'taxonomy', 'media' or 'strings'.
+         * @param string $context Post type (pages), taxonomy (taxonomy),
+         *                        string type (strings), '' (media).
+         */
+        $latwaitt_bulk_actions = (array) apply_filters('latwaitt_bulk_actions', $latwaitt_bulk_actions, $screen, $context);
+
+        $latwaitt_bulk_screen    = (string) $screen;
+        $latwaitt_bulk_context   = (string) $context;
+        $latwaitt_bulk_status_id = (string) $status_id;
+        $latwaitt_bulk_after     = (string) $after;
+
+        include LATWAITT_PLUGIN_DIR . 'admin/views/partials/bulk-actions.php';
     }
 
     /**
@@ -254,6 +310,7 @@ class LATWAITT_Admin {
             // in the add-on, and in every link below.
             'latwaitt-translations'         => array(__('Pages', 'latw-ai-translation-for-translatepress'), 'render_translations'),
             'latwaitt-taxonomy-translation' => array(__('Taxonomy Translation', 'latw-ai-translation-for-translatepress'), 'render_taxonomy_translation'),
+            'latwaitt-media-translation'    => array(__('Media', 'latw-ai-translation-for-translatepress'), 'render_media_translation'),
             'latwaitt-string-translations'  => array(__('String Translation', 'latw-ai-translation-for-translatepress'), 'render_string_translations'),
         );
 
@@ -330,6 +387,24 @@ class LATWAITT_Admin {
         ));
     }
 
+    /**
+     * Scripts other plugins load on these screens by mistake.
+     *
+     * WooCommerce loads its category drag-and-drop ordering on any admin
+     * page whose URL has ?taxonomy=product_cat, which the Taxonomy
+     * Translation filter produces. It adds an empty handle column that
+     * squeezes the Name column, and dragging a row would save a new
+     * category order in the shop. Priority 100: after WooCommerce enqueued it.
+     *
+     * @param string $hook Current admin page hook.
+     */
+    public function dequeue_foreign_scripts($hook) {
+        if (strpos($hook, 'latwaitt-taxonomy-translation') === false) {
+            return;
+        }
+        wp_dequeue_script('woocommerce_term_ordering');
+    }
+
     public function enqueue_scripts($hook) {
         if (strpos($hook, 'latwaitt') === false) {
             return;
@@ -387,6 +462,37 @@ class LATWAITT_Admin {
                 LATWAITT_VERSION,
                 true
             );
+        }
+
+        if (strpos($hook, 'latwaitt-media-translation') !== false) {
+            wp_enqueue_script(
+                'latwaitt-media-translation-js',
+                LATWAITT_PLUGIN_URL . 'admin/js/media-translation.js',
+                array('jquery', 'latwaitt-admin-js'),
+                LATWAITT_VERSION,
+                true
+            );
+
+            // Only this screen's own texts; the shared ones (status labels,
+            // "Loading…", the request error) come from latwaittAdmin.i18n.
+            wp_localize_script('latwaitt-media-translation-js', 'latwaittMedia', array(
+                'i18n' => array(
+                    /* translators: %s: title or file name of the image whose texts are shown */
+                    'previewTitle'   => __('Texts of “%s”', 'latw-ai-translation-for-translatepress'),
+                    'colField'       => __('Text of the image', 'latw-ai-translation-for-translatepress'),
+                    'colText'        => __('Text', 'latw-ai-translation-for-translatepress'),
+                    'colCollected'   => __('TranslatePress', 'latw-ai-translation-for-translatepress'),
+                    'fieldTitle'     => __('Title', 'latw-ai-translation-for-translatepress'),
+                    'fieldAlt'       => __('Alt text', 'latw-ai-translation-for-translatepress'),
+                    'fieldCaption'   => __('Caption', 'latw-ai-translation-for-translatepress'),
+                    'fieldDesc'      => __('Description', 'latw-ai-translation-for-translatepress'),
+                    'collected'      => __('Collected', 'latw-ai-translation-for-translatepress'),
+                    'notCollected'   => __('Not collected', 'latw-ai-translation-for-translatepress'),
+                    'fileName'       => __('A file name, not translated', 'latw-ai-translation-for-translatepress'),
+                    'empty'          => __('Empty', 'latw-ai-translation-for-translatepress'),
+                    'selectImages'   => __('Select at least one image to translate.', 'latw-ai-translation-for-translatepress'),
+                ),
+            ));
         }
 
         if (strpos($hook, 'latwaitt-settings') !== false) {
@@ -448,10 +554,6 @@ class LATWAITT_Admin {
                 'clearSelection'    => __('Clear selection', 'latw-ai-translation-for-translatepress'),
                 /* translators: 1: number of pages selected, 2: number of pages that matched */
                 'selectedLimit'     => __('Only the first %1$d of %2$d matching pages were selected.', 'latw-ai-translation-for-translatepress'),
-                /* translators: 1: number of pages queued so far, 2: number of pages selected */
-                'queueingProgress'  => __('Queueing %1$d of %2$d…', 'latw-ai-translation-for-translatepress'),
-                /* translators: 1: number of translations added to the queue, 2: number of translations that had nothing to replace */
-                'batchQueued'       => __('%1$d translation(s) added to the queue. %2$d had nothing to replace and were skipped.', 'latw-ai-translation-for-translatepress'),
                 'itemsPerPage'      => __('Items per page', 'latw-ai-translation-for-translatepress'),
                 /* translators: %d: number of items per page */
                 'perPage'           => __('%d / page', 'latw-ai-translation-for-translatepress'),
@@ -478,26 +580,13 @@ class LATWAITT_Admin {
                 'selectStrings'     => __('Select at least one string.', 'latw-ai-translation-for-translatepress'),
                 'selectStringLangs' => __('Select at least one target language for the chosen strings.', 'latw-ai-translation-for-translatepress'),
                 'selectTerms'       => __('Select at least one term to translate.', 'latw-ai-translation-for-translatepress'),
-                /* translators: %d: number of taxonomy terms about to be queued */
-                'termsQueueConfirm'          => __('Queue %d term(s) for translation in the selected languages?', 'latw-ai-translation-for-translatepress'),
-                /* translators: %d: number of taxonomy terms about to be translated again, hand corrections included */
-                'termsAgainConfirm'          => __('Translate %d term(s) again from scratch? Every string of each term is replaced in the selected languages, including translations you corrected by hand.', 'latw-ai-translation-for-translatepress'),
-                /* translators: %d: number of taxonomy terms about to be translated again, keeping hand corrections */
-                'termsAgainConfirmMachine'   => __('Translate %d term(s) again? Every machine translation of each term is replaced in the selected languages. Translations you corrected by hand are kept.', 'latw-ai-translation-for-translatepress'),
-                /* translators: %d: number of taxonomy terms about to be translated again, keeping hand corrections and translations made with LATW */
-                'termsAgainConfirmKeepLatw'  => __('Translate %d term(s) again? Machine translations of each term are replaced in the selected languages, except the ones made with LATW. Translations you corrected by hand are kept.', 'latw-ai-translation-for-translatepress'),
+                // The bulk translate window (partials/translate-modal.php).
+                /* translators: %d: number of selected pages, terms, images or strings */
+                'modalSelected'     => __('Selected: %d', 'latw-ai-translation-for-translatepress'),
+                /* translators: %s: comma-separated names of the languages that will be translated */
+                'modalLanguages'    => __('Languages: %s. To change them, untick or tick them in the rows.', 'latw-ai-translation-for-translatepress'),
                 /* translators: %d: number of taxonomy term translations queued */
-                'termsQueued'                => __('%d translation(s) added to the queue.', 'latw-ai-translation-for-translatepress'),
-                'termsUpToDate'              => __('Nothing left to translate in the selected languages.', 'latw-ai-translation-for-translatepress'),
-                // The String Translation screen's "what to translate" choice.
-                /* translators: %d: number of strings about to be translated again, hand corrections included */
-                'stringsAgainConfirm'        => __('Translate %d string(s) again from scratch? Every translation they have is replaced in the selected languages, including translations you corrected by hand and, for theme and plugin strings, translations from language files. There is no undo.', 'latw-ai-translation-for-translatepress'),
-                /* translators: %d: number of strings about to be translated again, keeping hand corrections */
-                'stringsAgainConfirmMachine' => __('Translate %d string(s) again? Their machine translations are replaced in the selected languages. Translations you corrected by hand are kept.', 'latw-ai-translation-for-translatepress'),
-                /* translators: %d: number of strings about to be translated again, keeping hand corrections and translations made with LATW */
-                'stringsAgainConfirmKeepLatw' => __('Translate %d string(s) again? Their machine translations are replaced in the selected languages, except the ones made with LATW. Translations you corrected by hand are kept.', 'latw-ai-translation-for-translatepress'),
-                /* translators: %d: number of strings matching the filters, about to be queued */
-                'stringsQueueConfirm'        => __('Translate the missing translations of %d string(s) in the selected languages?', 'latw-ai-translation-for-translatepress'),
+                'termsQueued'                => __('%d translation(s) added to the queue. LATW prepares them in the background — you can close this window.', 'latw-ai-translation-for-translatepress'),
                 /* translators: %d: number of pages about to be queued */
                 'queueConfirm'      => __('Queue %d page(s) for translation?', 'latw-ai-translation-for-translatepress'),
                 'queueFailed'       => __('The translation could not be queued.', 'latw-ai-translation-for-translatepress'),
@@ -777,7 +866,7 @@ class LATWAITT_Admin {
                 'id'                   => $post['id'],
                 'title'                => $post['title'],
                 'status'               => $post['status'],
-                'modified'             => wp_date('Y-m-d H:i', strtotime($post['modified'])),
+                'modified'             => mysql2date('Y-m-d H:i', $post['modified']),
                 'source_lang'          => $post['source_lang'],
                 // the languages the page has a translation in: what Translate Again replaces
                 'translated_languages' => $translated,
@@ -1024,6 +1113,16 @@ class LATWAITT_Admin {
             'per_page'     => $latwaitt_per_page,
         );
 
+        // Only the rows the self-refresh asks about, when it does: string ids
+        // of the kind on screen, as original ids.
+        $latwaitt_only_ids = array();
+        foreach (self::requested_rows() as $latwaitt_row_id) {
+            $latwaitt_parsed = LATWAITT_String_Translator::parse_id($latwaitt_row_id);
+            if ($latwaitt_parsed !== null && $latwaitt_parsed[0] === $latwaitt_string_type) {
+                $latwaitt_only_ids[] = $latwaitt_parsed[1];
+            }
+        }
+
         if ($latwaitt_st_active) {
             $latwaitt_strings_data = LATWAITT_String_Translator::get_strings(array(
                 'type'         => $latwaitt_string_type,
@@ -1035,6 +1134,7 @@ class LATWAITT_Admin {
                 'placement'    => $latwaitt_placement,
                 'show_noise'   => $latwaitt_show_noise,
                 'target_langs' => $latwaitt_target_languages,
+                'ids'          => $latwaitt_only_ids,
                 'page'         => $latwaitt_paged,
                 'per_page'     => $latwaitt_per_page,
             ));
@@ -1059,6 +1159,46 @@ class LATWAITT_Admin {
         include LATWAITT_PLUGIN_DIR . 'admin/views/string-translations.php';
     }
 
+    /**
+     * The rows a screen's self-refresh asks about (admin.js,
+     * latwaittFetchScreen): the ids in ?latwaitt_rows, comma-separated, as
+     * the rows carry them ('r12' on String Translation, a number elsewhere).
+     *
+     * Asked for when a row being translated has dropped out of a filtered
+     * list, so its new state can still be shown without a reload. Display
+     * only, like the screens' other filters; at most 200 ids.
+     *
+     * @return string[]
+     */
+    private static function requested_rows() {
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only filter
+        if (!isset($_GET['latwaitt_rows']) || !is_scalar($_GET['latwaitt_rows'])) {
+            return array();
+        }
+
+        // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- display-only filter
+        $raw = sanitize_text_field(wp_unslash($_GET['latwaitt_rows']));
+        $ids = array();
+
+        foreach (explode(',', $raw) as $token) {
+            $token = trim($token);
+            if (preg_match('/^[a-z]?[0-9]+$/', $token)) {
+                $ids[$token] = true;
+            }
+        }
+
+        return array_slice(array_keys($ids), 0, 200);
+    }
+
+    /**
+     * requested_rows() as positive integers (terms, attachments).
+     *
+     * @return int[]
+     */
+    private static function requested_row_numbers() {
+        return array_values(array_filter(array_map('absint', self::requested_rows())));
+    }
+
     /* ------------------------------------------------------------------
      * Taxonomy Translation screen
      * ------------------------------------------------------------------ */
@@ -1074,9 +1214,10 @@ class LATWAITT_Admin {
      * @param int      $page
      * @param int      $per_page
      * @param bool     $is_hierarchical
+     * @param int[]    $only_ids         Only these terms; empty for all.
      * @return array{items:array,total:int,total_pages:int,current_page:int,per_page:int}
      */
-    public function get_taxonomy_terms_page($taxonomy, array $target_languages, array $active_languages, $status_filter = '', $search = '', $page = 1, $per_page = 20, $is_hierarchical = false) {
+    public function get_taxonomy_terms_page($taxonomy, array $target_languages, array $active_languages, $status_filter = '', $search = '', $page = 1, $per_page = 20, $is_hierarchical = false, array $only_ids = array()) {
         $page     = max(1, (int) $page);
         $per_page = max(1, (int) $per_page);
 
@@ -1100,6 +1241,9 @@ class LATWAITT_Admin {
         );
         if ($search !== '') {
             $query_args['search'] = $search;
+        }
+        if (!empty($only_ids)) {
+            $query_args['include'] = array_map('absint', $only_ids);
         }
 
         $raw_terms = get_terms($query_args);
@@ -1316,7 +1460,8 @@ class LATWAITT_Admin {
                 $latwaitt_search,
                 $latwaitt_paged,
                 $latwaitt_per_page,
-                !empty($latwaitt_current_tax_info['hierarchical'])
+                !empty($latwaitt_current_tax_info['hierarchical']),
+                self::requested_row_numbers()
             );
             $latwaitt_paged = (int) $latwaitt_terms_data['current_page'];
         }
@@ -1333,6 +1478,61 @@ class LATWAITT_Admin {
         ), $latwaitt_base_url);
 
         include LATWAITT_PLUGIN_DIR . 'admin/views/taxonomy-translation.php';
+    }
+
+    /* ------------------------------------------------------------------
+     * Media screen
+     * ------------------------------------------------------------------ */
+
+    public function render_media_translation() {
+        // Advance history backfill when the screen offering "keep LATW" opens.
+        LATWAITT_String_Registry::backfill_step();
+
+        $latwaitt_trp_active       = LATWAITT_TRP_Service::is_trp_active();
+        $latwaitt_active_languages = LATWAITT_TRP_Service::get_active_languages();
+        $latwaitt_target_languages = $latwaitt_trp_active && LATWAITT_Media_Translation::is_available() ? LATWAITT_Media_Translation::target_languages() : array();
+
+        // phpcs:disable WordPress.Security.NonceVerification.Recommended -- display-only filters
+        $latwaitt_args = LATWAITT_Media_Translation::normalize_args(array(
+            'used'     => isset($_GET['used']) ? wp_unslash($_GET['used']) : '',
+            'status'   => isset($_GET['status_filter']) ? wp_unslash($_GET['status_filter']) : '',
+            'language' => isset($_GET['language']) ? wp_unslash($_GET['language']) : '',
+            's'        => isset($_GET['s']) ? wp_unslash($_GET['s']) : '',
+            'sort'     => isset($_GET['sort']) ? wp_unslash($_GET['sort']) : 'newest',
+            'paged'    => isset($_GET['paged']) ? absint($_GET['paged']) : 1,
+            'per_page' => isset($_GET['per_page']) ? intval(wp_unslash($_GET['per_page'])) : 20,
+            'ids'      => self::requested_row_numbers(),
+        ), $latwaitt_target_languages);
+        $latwaitt_queue_paged = max(1, isset($_GET['queue_paged']) ? absint($_GET['queue_paged']) : 1);
+        // phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+        $latwaitt_media_data = array(
+            'items'        => array(),
+            'total'        => 0,
+            'total_pages'  => 0,
+            'current_page' => 1,
+            'per_page'     => $latwaitt_args['per_page'],
+        );
+
+        if (!empty($latwaitt_target_languages)) {
+            $latwaitt_media_data = LATWAITT_Media_Translation::get_page($latwaitt_args, $latwaitt_target_languages, $latwaitt_active_languages);
+            $latwaitt_args['paged'] = (int) $latwaitt_media_data['current_page'];
+        }
+
+        $latwaitt_queue_data     = LATWAITT()->queue->get_queue_items($latwaitt_queue_paged, 20);
+        $latwaitt_queue_items    = $latwaitt_queue_data['items'];
+        $latwaitt_base_url       = admin_url('admin.php?page=latwaitt-media-translation');
+        $latwaitt_queue_base_url = add_query_arg(array(
+            'used'          => $latwaitt_args['used'],
+            'status_filter' => $latwaitt_args['status'],
+            'language'      => $latwaitt_args['language'],
+            's'             => $latwaitt_args['s'],
+            'sort'          => $latwaitt_args['sort'],
+            'per_page'      => $latwaitt_args['per_page'],
+            'paged'         => $latwaitt_args['paged'],
+        ), $latwaitt_base_url);
+
+        include LATWAITT_PLUGIN_DIR . 'admin/views/media-translation.php';
     }
 
     /* ------------------------------------------------------------------

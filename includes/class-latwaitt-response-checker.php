@@ -86,6 +86,11 @@ class LATWAITT_Response_Checker {
     private function init_hooks() {
         add_action(self::CRON_HOOK, array($this, 'check_all_pending_responses'));
 
+        // Started right after a screen requested translations
+        // (LATWAITT_Request_Queue::kick()): the same run, without waiting for
+        // the next minute.
+        add_action(LATWAITT_Request_Queue::KICK_HOOK, array($this, 'check_all_pending_responses'));
+
         // A change of engine may leave work for the local queue behind.
         add_action('add_option_' . LATWAITT_LLM_Factory::OPTION_PROVIDER, array(__CLASS__, 'wake'));
         add_action('update_option_' . LATWAITT_LLM_Factory::OPTION_PROVIDER, array(__CLASS__, 'wake'));
@@ -106,7 +111,7 @@ class LATWAITT_Response_Checker {
      * The action itself stays registered either way, so a stray event,
      * `wp latwaitt run` and the "Check Responses" button keep working.
      */
-    private function sync_schedule() {
+    public function sync_schedule() {
         $timestamp = wp_next_scheduled(self::CRON_HOOK);
 
         if (!self::is_needed()) {
@@ -248,8 +253,11 @@ class LATWAITT_Response_Checker {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
         $count = $wpdb->get_var(
             $wpdb->prepare(
-                'SELECT COUNT(*) FROM %i WHERE status IN (%s, %s, %s, %s, %s) AND (provider IS NULL OR provider <> %s)',
+                'SELECT COUNT(*) FROM %i WHERE status IN (%s, %s, %s, %s, %s, %s) AND (provider IS NULL OR provider <> %s)',
                 LATWAITT_Database::get_table_name(),
+                // 'requested': screens' requests the cron has yet to prepare — a
+                // job for LATW Cloud included, which is prepared here too.
+                LATWAITT_Request_Queue::STATUS,
                 'pending',
                 'preparing',
                 'queued',
@@ -419,12 +427,19 @@ class LATWAITT_Response_Checker {
     }
 
     /**
-     * Dispatch anything still pending, then poll the in-flight responses.
+     * Prepare requested translations, dispatch anything still pending, then
+     * poll the in-flight responses.
      */
     private function run_check() {
         // Until it reports done: record what earlier jobs translated, so
         // Translate Again can keep LATW's translations (is_ready()).
         LATWAITT_String_Registry::backfill_step();
+
+        // Requests recorded by the screens become jobs first, so the jobs go
+        // out in this very run. Here rather than on its own hook priority:
+        // the manual "process queue now" button and `wp latwaitt run` come
+        // through this method too and must prepare them as well.
+        LATWAITT_Request_Queue::run();
 
         LATWAITT()->queue->dispatch_pending_translations();
 
@@ -748,6 +763,41 @@ class LATWAITT_Response_Checker {
     }
 
     /**
+     * A synchronous answer that came back for a job cancelled while the
+     * engine was working on it: nothing is written and the row keeps its
+     * status, but the tokens the engine charged for are recorded, so History
+     * and the cost totals show what the cancelled job cost.
+     *
+     * @param int            $translation_id
+     * @param array|WP_Error $parsed Result of LATWAITT_LLM_Provider::parse_translation_response().
+     */
+    public function record_discarded_answer($translation_id, $parsed) {
+        $translation = LATWAITT_Database::get_translation($translation_id);
+
+        if (!$translation) {
+            return;
+        }
+
+        $input_tokens  = is_array($parsed) && isset($parsed['input_tokens_used']) ? (int) $parsed['input_tokens_used'] : 0;
+        $output_tokens = is_array($parsed) && isset($parsed['output_tokens_used']) ? (int) $parsed['output_tokens_used'] : 0;
+
+        LATWAITT_Database::update_translation($translation_id, array_merge(
+            array(
+                'response_status'       => LATWAITT_LLM_Provider::STATUS_COMPLETED,
+                'response_completed_at' => current_time('mysql', true),
+            ),
+            $this->cost_columns($input_tokens, $output_tokens, $translation)
+        ));
+
+        $this->logger->info('Answer for a cancelled job discarded, nothing written', array(
+            'translation_id' => $translation_id,
+            'status'         => $translation['status'],
+            'input_tokens'   => $input_tokens,
+            'output_tokens'  => $output_tokens,
+        ));
+    }
+
+    /**
      * Write back a translation LATW Cloud produced for one of its rows
      * (status 'cloud', see LATWAITT_Cloud_TRP).
      *
@@ -838,6 +888,17 @@ class LATWAITT_Response_Checker {
             'element_type'   => $translation['element_type'] ?? null,
             'target_lang'    => $translation['target_lang'] ?? null,
         ));
+
+        // The title may be translated while the slug is still missing.
+        $target_lang = isset($translation['target_lang']) ? (string) $translation['target_lang'] : '';
+        $source_id   = isset($translation['source_post_id']) ? (int) $translation['source_post_id'] : 0;
+        $element     = isset($translation['element_type']) ? (string) $translation['element_type'] : '';
+
+        if ($element === 'trp_page_job') {
+            LATWAITT_Slug_Strings::sync_post($source_id, $target_lang);
+        } elseif ($element === 'trp_term_job') {
+            LATWAITT_Slug_Strings::sync_term($source_id, $target_lang);
+        }
     }
 
     /**
@@ -864,6 +925,10 @@ class LATWAITT_Response_Checker {
          */
         do_action('latwaitt_translation_completed', $post_id, $completed_at, $translation);
 
+        // The title is translated now: give the page a translated URL slug if
+        // it has none. Never fails the job (sync_post() does not throw).
+        LATWAITT_Slug_Strings::sync_post($post_id, isset($translation['target_lang']) ? (string) $translation['target_lang'] : '');
+
         $this->logger->info('Page translation completed', array(
             'translation_id' => $translation['id'],
             'post_id'        => $post_id,
@@ -888,6 +953,9 @@ class LATWAITT_Response_Checker {
          * @param array  $translation  The queue row being processed.
          */
         do_action('latwaitt_term_translation_completed', $term_id, $completed_at, $translation);
+
+        // As for a page: a missing translated URL slug is added, never changed.
+        LATWAITT_Slug_Strings::sync_term($term_id, isset($translation['target_lang']) ? (string) $translation['target_lang'] : '');
 
         $this->logger->info('Taxonomy term translation completed', array(
             'translation_id' => $translation['id'],

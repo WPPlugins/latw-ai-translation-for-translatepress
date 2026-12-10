@@ -29,7 +29,18 @@ if (!defined('ABSPATH')) exit;
                         $latwaitt_level = 'is-debug';
                     }
                     ?>
-                    <div class="latwaitt-log-line <?php echo esc_attr($latwaitt_level); ?>"><?php echo esc_html($latwaitt_log_line); ?></div>
+                    <?php
+                    // Each line starts with its UTC time; show it in the site's
+                    // time zone. The file itself stays in UTC.
+                    $latwaitt_shown_line = preg_replace_callback(
+                        '/^\[(\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2})\]/',
+                        function ($latwaitt_m) {
+                            return '[' . get_date_from_gmt($latwaitt_m[1], 'Y-m-d H:i:s') . ']';
+                        },
+                        $latwaitt_log_line
+                    );
+                    ?>
+                    <div class="latwaitt-log-line <?php echo esc_attr($latwaitt_level); ?>"><?php echo esc_html(null !== $latwaitt_shown_line ? $latwaitt_shown_line : $latwaitt_log_line); ?></div>
                 <?php endforeach; ?>
             </div>
 

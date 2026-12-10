@@ -641,6 +641,7 @@ class LATWAITT_String_Translator {
      *                                self::PLACEMENT_SHARED, self::PLACEMENT_IMAGES
      *                                or '' for all.
      *   @type string[] $target_langs The site's target languages.
+     *   @type int[]    $ids          Only these original ids; empty for all.
      *   @type int      $page
      *   @type int      $per_page
      * }
@@ -798,6 +799,7 @@ class LATWAITT_String_Translator {
             'placement'    => '',
             'show_noise'   => false,
             'target_langs' => array(),
+            'ids'          => array(), // Only these original ids, when not empty.
             'page'         => 1,
             'per_page'     => 20,
         ));
@@ -868,6 +870,12 @@ class LATWAITT_String_Translator {
         if ($type === self::TYPE_GETTEXT && $args['domain'] !== '') {
             $where   .= ' AND o.domain = %s';
             $params[] = (string) $args['domain'];
+        }
+
+        $only_ids = array_values(array_filter(array_map('absint', (array) $args['ids'])));
+        if (!empty($only_ids)) {
+            $where .= ' AND o.id IN (' . implode(', ', array_fill(0, count($only_ids), '%d')) . ')';
+            $params = array_merge($params, $only_ids);
         }
 
         if ($args['search'] !== '') {

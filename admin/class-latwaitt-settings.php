@@ -270,6 +270,7 @@ class LATWAITT_Settings {
             'latwaitt_engine_model',
             LATWAITT_Image_Strings::OPTION_WITH_PAGES,
             LATWAITT_SEO_Strings::OPTION_WITH_PAGES,
+            LATWAITT_Slug_Strings::OPTION,
         );
 
         foreach ($text_options as $option) {
@@ -517,6 +518,14 @@ class LATWAITT_Settings {
             if (LATWAITT_SEO_Strings::is_seo_pack_active()) {
                 update_option(LATWAITT_SEO_Strings::OPTION_WITH_PAGES, isset($_POST[LATWAITT_SEO_Strings::OPTION_WITH_PAGES]) ? 'yes' : 'no');
                 $touched[] = LATWAITT_SEO_Strings::OPTION_WITH_PAGES;
+            }
+
+            // The same: a checkbox disabled without SEO Pack is not posted, so
+            // the stored value (default on) is left for when it is active.
+            // LATWAITT_Slug_Strings::is_enabled() also checks availability.
+            if (LATWAITT_Slug_Strings::is_available()) {
+                update_option(LATWAITT_Slug_Strings::OPTION, isset($_POST[LATWAITT_Slug_Strings::OPTION]) ? '1' : '0');
+                $touched[] = LATWAITT_Slug_Strings::OPTION;
             }
 
             // Only a value the select offered: the same catalogue the

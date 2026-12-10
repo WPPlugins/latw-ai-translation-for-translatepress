@@ -48,6 +48,7 @@ class LATWAITT_AJAX_Handler {
         add_action('wp_ajax_latwaitt_dismiss_upgrade_banner', array($this, 'dismiss_upgrade_banner'));
         add_action('wp_ajax_latwaitt_check_responses', array($this, 'check_responses'));
         add_action('wp_ajax_latwaitt_cancel_translation', array($this, 'cancel_translation'));
+        add_action('wp_ajax_latwaitt_queue_activity', array($this, 'queue_activity'));
 
         // String translation
         add_action('wp_ajax_latwaitt_queue_string_translations', array($this, 'queue_string_translations'));
@@ -59,6 +60,10 @@ class LATWAITT_AJAX_Handler {
 
         // Strings preview, from the Pages and Taxonomy Translation screens
         add_action('wp_ajax_latwaitt_preview_strings', array($this, 'preview_strings'));
+
+        // Media screen: translate images' texts, and preview one image
+        add_action('wp_ajax_latwaitt_queue_media_translations', array($this, 'queue_media_translations'));
+        add_action('wp_ajax_latwaitt_preview_media', array($this, 'preview_media'));
 
         // Review notice
         add_action('wp_ajax_latwaitt_dismiss_review_notice', array($this, 'dismiss_review_notice'));
@@ -201,7 +206,137 @@ class LATWAITT_AJAX_Handler {
     }
 
     /**
-     * Enqueue post translations.
+     * Ids of the posts that exist, in one query.
+     *
+     * @param int[] $post_ids
+     * @return int[]
+     */
+    private function existing_post_ids(array $post_ids) {
+        global $wpdb;
+
+        $post_ids = array_values(array_unique(array_filter(array_map('intval', $post_ids))));
+        if (empty($post_ids)) {
+            return array();
+        }
+
+        $placeholders = implode(', ', array_fill(0, count($post_ids), '%d'));
+
+        // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery -- placeholders generated, values bound
+        $found = $wpdb->get_col($wpdb->prepare("SELECT ID FROM {$wpdb->posts} WHERE ID IN ({$placeholders})", $post_ids));
+
+        return array_map('intval', (array) $found);
+    }
+
+    /**
+     * @param string $lang
+     * @return string
+     */
+    private function language_not_configured_message($lang) {
+        return sprintf(
+            /* translators: %s: language code */
+            __('Language "%s" is not set up in TranslatePress.', 'latw-ai-translation-for-translatepress'),
+            $lang
+        );
+    }
+
+    /**
+     * A list of ids from the request: a comma-separated string, or an array.
+     *
+     * The screens send the string. A selection of up to 1000 pages sent as
+     * `post_ids[]` is 1000 request variables, and PHP's default
+     * max_input_vars (1000) silently drops whatever comes after them — the
+     * languages and the nonce included. The array form is still read, for
+     * anything that posts it.
+     *
+     * Call only after authorize() has checked the nonce.
+     *
+     * @param string $key
+     * @return int[]
+     */
+    private function posted_ids($key) {
+        // phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in authorize() by every caller
+        if (!isset($_POST[$key])) {
+            return array();
+        }
+
+        $raw = wp_unslash($_POST[$key]); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- every item is cast to int below
+        // phpcs:enable WordPress.Security.NonceVerification.Missing
+
+        if (is_string($raw)) {
+            $raw = explode(',', $raw);
+        }
+
+        return array_map('intval', (array) $raw);
+    }
+
+    /**
+     * Answer a request that was recorded for the cron to prepare.
+     *
+     * Ends the request: a success when something was added or was already
+     * waiting, an error carrying the reasons when neither.
+     *
+     * @param array  $staged {staged:int, already:int}
+     * @param array  $errors Reasons some items were left out.
+     * @param string $where  For the log.
+     * @throws Exception When nothing was recorded and nothing was already waiting.
+     */
+    private function respond_requested(array $staged, array $errors, $where) {
+        $added   = (int) $staged['staged'];
+        $already = (int) $staged['already'];
+        $errors  = array_values(array_unique($errors));
+
+        $this->logger->info($where . ': requests recorded', array(
+            'added'   => $added,
+            'already' => $already,
+            'errors'  => count($errors),
+        ));
+
+        if ($added === 0 && $already === 0) {
+            throw new Exception(esc_html(
+                !empty($errors)
+                    ? implode('; ', $errors)
+                    : __('No translations were queued. Please check the logs for details.', 'latw-ai-translation-for-translatepress')
+            ));
+        }
+
+        if ($added === 0) {
+            $message = sprintf(
+                /* translators: %d: number of translations that were already in the queue */
+                _n('%d translation is already waiting in the queue.', '%d translations are already waiting in the queue.', $already, 'latw-ai-translation-for-translatepress'),
+                $already
+            );
+        } else {
+            $message = sprintf(
+                /* translators: %d: number of translations added to the queue */
+                _n('%d translation added to the queue. LATW prepares it in the background — you can close this window.', '%d translations added to the queue. LATW prepares them in the background — you can close this window.', $added, 'latw-ai-translation-for-translatepress'),
+                $added
+            );
+
+            if ($already > 0) {
+                $message .= ' ' . sprintf(
+                    /* translators: %d: number of translations that were already in the queue and not added again */
+                    _n('%d was already waiting and was not added again.', '%d were already waiting and were not added again.', $already, 'latw-ai-translation-for-translatepress'),
+                    $already
+                );
+            }
+        }
+
+        wp_send_json_success(array(
+            'message'               => $message,
+            'queued_count'          => $added,
+            'already_waiting_count' => $already,
+            // Whether a page needs anything is found out when it is prepared;
+            // nothing is known about that yet.
+            'up_to_date_count'      => 0,
+            'errors'                => $errors,
+        ));
+    }
+
+    /**
+     * Queue post translations.
+     *
+     * Records the requested page and language pairs for the cron to prepare
+     * (LATWAITT_Request_Queue) and answers at once.
      */
     public function queue_translations() {
         try {
@@ -218,12 +353,12 @@ class LATWAITT_AJAX_Handler {
             }
 
             // phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in authorize()
-            $post_ids         = isset($_POST['post_ids']) ? array_map('intval', (array) wp_unslash($_POST['post_ids'])) : array();
+            $post_ids         = $this->posted_ids('post_ids');
             $target_languages = isset($_POST['target_languages']) ? array_map('sanitize_text_field', (array) wp_unslash($_POST['target_languages'])) : array();
             // Translate Again: the page's existing translations are replaced
             // too (which ones: again_scope, below). Without it only strings
             // with no translation are sent, and a page with nothing left is
-            // reported as complete, not re-sent.
+            // dropped from the queue when it is prepared, not re-sent.
             $force_full = isset($_POST['force_full']) && absint(wp_unslash($_POST['force_full'])) === 1;
             // Which Translate Again: 'machine' replaces machine translations
             // and keeps hand corrections, 'keep_latw' keeps the ones LATW
@@ -251,10 +386,6 @@ class LATWAITT_AJAX_Handler {
                 'keep_latw'        => $keep_latw,
             ));
 
-            $queued_count     = 0;
-            $up_to_date_count = 0;
-            $errors           = array();
-
             // TranslatePress keeps every page in the default language and
             // translates it in place.
             $source_lang = LATWAITT_TRP_Service::get_default_language();
@@ -269,110 +400,35 @@ class LATWAITT_AJAX_Handler {
             }
             $this->refuse_items_in_cloud($pairs);
 
-            foreach ($post_ids as $post_id) {
-                foreach ($target_languages as $target_lang) {
-                    if ($target_lang === $source_lang) {
-                        continue;
-                    }
+            $errors = array();
 
-                    $queue_ids = LATWAITT_TRP_Service::dispatch_page_translation($post_id, $target_lang, $source_lang, 'on-demand', $force_full, $keep_corrections, $keep_latw);
-
-                    if (is_wp_error($queue_ids)) {
-                        $code = $queue_ids->get_error_code();
-                        $this->logger->error('Error dispatching ' . $post_id . ' -> ' . $target_lang . ': [' . $code . '] ' . $queue_ids->get_error_message());
-
-                        if ($code === 'trp_missing') {
-                            throw new Exception(esc_html($queue_ids->get_error_message()));
-                        }
-
-                        $errors[] = $queue_ids->get_error_message();
-                        continue;
-                    }
-
-                    if (LATWAITT_TRP_Service::$last_up_to_date) {
-                        $up_to_date_count++;
-                        continue;
-                    }
-
-                    $queued_count += count($queue_ids);
+            // Languages the dispatcher would refuse are refused here, once.
+            $languages = array();
+            foreach (array_unique($target_languages) as $target_lang) {
+                if ($target_lang === $source_lang) {
+                    continue;
                 }
+                if (!LATWAITT_TRP_Service::is_translation_language($target_lang)) {
+                    $errors[] = $this->language_not_configured_message($target_lang);
+                    continue;
+                }
+                $languages[] = $target_lang;
             }
 
-            if ($queued_count === 0 && $up_to_date_count > 0) {
-                // Nothing was prepared for LATW Cloud, but a page that failed
-                // further down may still have left a row in the outbox.
-                $this->with_cloud_job('');
-
-                // Translate Again keeping hand corrections finds nothing only
-                // when every string left is one: say that, not "complete".
-                wp_send_json_success(array(
-                    'message' => $keep_latw
-                        ? sprintf(
-                            /* translators: %d: Number of translations in which every string was translated with LATW or corrected by hand */
-                            _n('%d translation has no machine translations to replace — every string in it was translated with LATW or corrected by hand, and those were kept.', '%d translations have no machine translations to replace — every string in them was translated with LATW or corrected by hand, and those were kept.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
-                            $up_to_date_count
-                        )
-                        : ($keep_corrections
-                        ? sprintf(
-                            /* translators: %d: Number of translations in which every string was corrected by hand */
-                            _n('%d translation has no machine translations to replace — every string in it was corrected by hand, and those were kept.', '%d translations have no machine translations to replace — every string in them was corrected by hand, and those were kept.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
-                            $up_to_date_count
-                        )
-                        : sprintf(
-                            /* translators: %d: Number of translations that needed no update */
-                            _n('%d translation was already complete — nothing was left to translate.', '%d translations were already complete — nothing was left to translate.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
-                            $up_to_date_count
-                        )),
-                    'queued_count'     => 0,
-                    'up_to_date_count' => $up_to_date_count,
-                    'errors'           => array_values(array_unique($errors)),
-                ));
+            // Posts that no longer exist are left out, as the dispatcher would.
+            $existing = $this->existing_post_ids($post_ids);
+            if (count($existing) < count(array_unique($post_ids))) {
+                $errors[] = __('Post not found.', 'latw-ai-translation-for-translatepress');
             }
 
-            if ($queued_count === 0) {
-                throw new Exception(esc_html(
-                    !empty($errors)
-                        ? implode('; ', array_unique($errors))
-                        : __('No translations were queued. Please check the logs for details.', 'latw-ai-translation-for-translatepress')
-                ));
-            }
+            // Nothing is prepared here: the requests are recorded and the cron
+            // prepares them (LATWAITT_Request_Queue), so the browser window
+            // does not have to stay open and a long selection cannot run into
+            // the PHP time limit.
+            $again_mode = !$force_full ? '' : (!$keep_corrections ? LATWAITT_TRP_Service::MODE_AGAIN : ($keep_latw ? LATWAITT_TRP_Service::MODE_AGAIN_KEEP_LATW : LATWAITT_TRP_Service::MODE_AGAIN_MACHINE));
+            $staged     = LATWAITT_Request_Queue::stage('trp_page_job', $existing, $languages, $again_mode);
 
-            $this->logger->info('Total queued: ' . $queued_count . ', already up to date: ' . $up_to_date_count);
-
-            $message = sprintf(
-                /* translators: %d: Number of translations added to queue */
-                _n('%d translation added to queue.', '%d translations added to queue.', $queued_count, 'latw-ai-translation-for-translatepress'),
-                $queued_count
-            );
-
-            if ($up_to_date_count > 0) {
-                $message .= ' ' . ($keep_latw
-                    ? sprintf(
-                        /* translators: %d: Number of translations skipped because every string in them was translated with LATW or corrected by hand */
-                        _n('%d had only LATW translations and hand corrections, which were kept, and was skipped.', '%d had only LATW translations and hand corrections, which were kept, and were skipped.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
-                        $up_to_date_count
-                    )
-                    : ($keep_corrections
-                    ? sprintf(
-                        /* translators: %d: Number of translations skipped because every string in them was corrected by hand */
-                        _n('%d had only hand corrections, which were kept, and was skipped.', '%d had only hand corrections, which were kept, and were skipped.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
-                        $up_to_date_count
-                    )
-                    : sprintf(
-                        /* translators: %d: Number of translations that needed no update */
-                        _n('%d was already complete and was skipped.', '%d were already complete and were skipped.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
-                        $up_to_date_count
-                    )));
-            }
-
-            $message = $this->with_cloud_job($message);
-
-            wp_send_json_success(array(
-                'message'          => $message,
-                'queued_count'     => $queued_count,
-                'up_to_date_count' => $up_to_date_count,
-                'errors'           => array_values(array_unique($errors)),
-            ));
+            $this->respond_requested($staged, $errors, 'queue_translations');
 
         } catch (Throwable $e) {
             $this->bail($e, 'queue_translations');
@@ -447,17 +503,32 @@ class LATWAITT_AJAX_Handler {
 
             // phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in authorize()
             $taxonomy         = isset($_POST['taxonomy']) ? sanitize_key(wp_unslash($_POST['taxonomy'])) : '';
-            $term_ids         = isset($_POST['term_ids']) ? array_values(array_unique(array_filter(array_map('intval', (array) wp_unslash($_POST['term_ids']))))) : array();
+            $term_ids         = array_values(array_unique(array_filter($this->posted_ids('term_ids'))));
             $target_languages = isset($_POST['target_languages']) ? array_values(array_unique(array_filter(array_map('sanitize_text_field', (array) wp_unslash($_POST['target_languages']))))) : array();
             $force_full       = isset($_POST['force_full']) && absint(wp_unslash($_POST['force_full'])) === 1;
             $again_scope      = isset($_POST['again_scope']) ? sanitize_key(wp_unslash($_POST['again_scope'])) : '';
             $keep_corrections = $force_full && $again_scope !== 'all';
             $keep_latw        = $keep_corrections && $again_scope === 'keep_latw';
+            $include_children = isset($_POST['include_children']) && absint(wp_unslash($_POST['include_children'])) === 1;
             // phpcs:enable WordPress.Security.NonceVerification.Missing
 
             $taxonomies = LATWAITT_Term_Strings::get_translatable_taxonomies();
             if ($taxonomy === '' || !isset($taxonomies[$taxonomy])) {
                 throw new Exception(esc_html__('Invalid taxonomy', 'latw-ai-translation-for-translatepress'));
+            }
+
+            // "Include subcategories" in the translate window: every
+            // descendant, also those not on the screen's page, in the same
+            // languages. Only for a hierarchical taxonomy.
+            if ($include_children && !empty($term_ids) && is_taxonomy_hierarchical($taxonomy)) {
+                $with_children = $term_ids;
+                foreach ($term_ids as $term_id) {
+                    $children = get_term_children($term_id, $taxonomy);
+                    if (is_array($children)) {
+                        $with_children = array_merge($with_children, array_map('absint', $children));
+                    }
+                }
+                $term_ids = array_values(array_unique(array_filter($with_children)));
             }
 
             if (empty($term_ids) || empty($target_languages)) {
@@ -468,99 +539,37 @@ class LATWAITT_AJAX_Handler {
                 $this->require_registry_ready();
             }
 
-            $source_lang      = LATWAITT_TRP_Service::get_default_language();
-            $active_jobs      = LATWAITT()->queue->get_active_jobs_for('trp_term_job', $term_ids);
-            $queued_count     = 0;
-            $up_to_date_count = 0;
-            $errors           = array();
+            $source_lang = LATWAITT_TRP_Service::get_default_language();
+            $errors      = array();
 
+            $languages = array();
+            foreach ($target_languages as $target_lang) {
+                if ($target_lang === $source_lang) {
+                    continue;
+                }
+                if (!LATWAITT_TRP_Service::is_translation_language($target_lang)) {
+                    $errors[] = $this->language_not_configured_message($target_lang);
+                    continue;
+                }
+                $languages[] = $target_lang;
+            }
+
+            // Terms that no longer exist are left out, as the dispatcher would.
+            $existing_terms = array();
             foreach ($term_ids as $term_id) {
-                foreach ($target_languages as $target_lang) {
-                    if ($target_lang === $source_lang) {
-                        continue;
-                    }
-
-                    // Skip pairs that already have an in-flight job.
-                    if (!empty($active_jobs[$term_id][$target_lang])) {
-                        continue;
-                    }
-
-                    $queue_ids = LATWAITT_TRP_Service::dispatch_term_translation(
-                        $term_id,
-                        $taxonomy,
-                        $target_lang,
-                        'on-demand',
-                        $force_full,
-                        $keep_corrections,
-                        $keep_latw
-                    );
-
-                    if (is_wp_error($queue_ids)) {
-                        $code = $queue_ids->get_error_code();
-                        $this->logger->error('Error dispatching term ' . $term_id . ' (' . $taxonomy . ') -> ' . $target_lang . ': [' . $code . '] ' . $queue_ids->get_error_message());
-
-                        if ($code === 'trp_missing') {
-                            throw new Exception(esc_html($queue_ids->get_error_message()));
-                        }
-
-                        $errors[] = $queue_ids->get_error_message();
-                        continue;
-                    }
-
-                    if (LATWAITT_TRP_Service::$last_up_to_date) {
-                        $up_to_date_count++;
-                        continue;
-                    }
-
-                    $queued_count += count($queue_ids);
+                if (get_term($term_id, $taxonomy) instanceof WP_Term) {
+                    $existing_terms[] = $term_id;
                 }
             }
-
-            if ($queued_count === 0 && $up_to_date_count > 0) {
-                wp_send_json_success(array(
-                    'message' => $keep_latw
-                        ? sprintf(
-                            /* translators: %d: Number of translations in which every string was translated with LATW or corrected by hand */
-                            _n('%d translation has no machine translations to replace — every string in it was translated with LATW or corrected by hand, and those were kept.', '%d translations have no machine translations to replace — every string in them was translated with LATW or corrected by hand, and those were kept.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
-                            $up_to_date_count
-                        )
-                        : ($keep_corrections
-                        ? sprintf(
-                            /* translators: %d: Number of translations in which every string was corrected by hand */
-                            _n('%d translation has no machine translations to replace — every string in it was corrected by hand, and those were kept.', '%d translations have no machine translations to replace — every string in them was corrected by hand, and those were kept.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
-                            $up_to_date_count
-                        )
-                        : sprintf(
-                            /* translators: %d: Number of translations that needed no update */
-                            _n('%d translation was already complete — nothing was left to translate.', '%d translations were already complete — nothing was left to translate.', $up_to_date_count, 'latw-ai-translation-for-translatepress'),
-                            $up_to_date_count
-                        )),
-                    'queued_count'     => 0,
-                    'up_to_date_count' => $up_to_date_count,
-                    'errors'           => array_values(array_unique($errors)),
-                ));
+            if (count($existing_terms) < count($term_ids)) {
+                $errors[] = __('Term not found.', 'latw-ai-translation-for-translatepress');
             }
 
-            if ($queued_count === 0) {
-                throw new Exception(esc_html(
-                    !empty($errors)
-                        ? implode('; ', array_unique($errors))
-                        : __('No translations were queued. Please check the logs for details.', 'latw-ai-translation-for-translatepress')
-                ));
-            }
+            // Recorded here, prepared by the cron (LATWAITT_Request_Queue).
+            $again_mode = !$force_full ? '' : (!$keep_corrections ? LATWAITT_TRP_Service::MODE_AGAIN : ($keep_latw ? LATWAITT_TRP_Service::MODE_AGAIN_KEEP_LATW : LATWAITT_TRP_Service::MODE_AGAIN_MACHINE));
+            $staged     = LATWAITT_Request_Queue::stage('trp_term_job', $existing_terms, $languages, $again_mode, $taxonomy);
 
-            $message = sprintf(
-                /* translators: %d: Number of translations added to queue */
-                _n('%d translation added to queue.', '%d translations added to queue.', $queued_count, 'latw-ai-translation-for-translatepress'),
-                $queued_count
-            );
-
-            wp_send_json_success(array(
-                'message'          => $message,
-                'queued_count'     => $queued_count,
-                'up_to_date_count' => $up_to_date_count,
-                'errors'           => array_values(array_unique($errors)),
-            ));
+            $this->respond_requested($staged, $errors, 'queue_term_translations');
 
         } catch (Throwable $e) {
             $this->bail($e, 'queue_term_translations');
@@ -676,6 +685,19 @@ class LATWAITT_AJAX_Handler {
                 $notes[] = __('LATW is still reading which translations it made earlier, so some of them may show as machine translations from another engine.', 'latw-ai-translation-for-translatepress');
             }
 
+            // Read-only line about the translated URL slug, only with SEO Pack.
+            $slug = null;
+            if (LATWAITT_Slug_Strings::is_available()) {
+                $slug_plan = LATWAITT_Slug_Strings::preview($object_type === 'term' ? 'term' : 'post', $object_id, $target_lang);
+                $slug      = array(
+                    'summary'  => (string) $slug_plan['summary'],
+                    'current'  => rawurldecode((string) $slug_plan['current']),
+                    'new_slug' => rawurldecode((string) $slug_plan['new_slug']),
+                    'action'   => (string) $slug_plan['action'],
+                    'enabled'  => (bool) $slug_plan['enabled'],
+                );
+            }
+
             wp_send_json_success(array(
                 // Term names are stored HTML-encoded ("Audio &amp; Radio"); the
                 // screen puts the title in as text, so it is decoded here.
@@ -685,9 +707,203 @@ class LATWAITT_AJAX_Handler {
                 'counts'         => $result['counts'],
                 'registry_ready' => $registry_ready,
                 'notes'          => $notes,
+                'slug'           => $slug,
             ));
         } catch (Throwable $e) {
             $this->bail($e, 'preview_strings');
+        }
+    }
+
+    /* ------------------------------------------------------------------
+     * Media (images' texts)
+     * ------------------------------------------------------------------ */
+
+    /**
+     * Queue the texts of Media Library images for translation.
+     *
+     * The images are either the ones ticked (attachment_ids) or — select_all —
+     * every image the screen's filters match, listed again here from those
+     * filters (never from a client-sent list), at most
+     * LATWAITT_String_Translator::BULK_LIMIT images per request. Their texts
+     * are looked up among the originals TranslatePress has collected, the
+     * originals are de-duplicated (one text shared by a hundred images is one
+     * string) and queued as ordinary string jobs per language, so the
+     * status guards and every Translate Again width are the String
+     * Translation screen's. A text TranslatePress has not collected is not
+     * sent.
+     */
+    public function queue_media_translations() {
+        try {
+            $this->authorize();
+
+            if (!LATWAITT_Media_Translation::is_available()) {
+                throw new Exception(esc_html__('TranslatePress is not active.', 'latw-ai-translation-for-translatepress'));
+            }
+
+            // The active engine's key, as for strings.
+            if (!LATWAITT_LLM_Factory::has_api_key()) {
+                throw new Exception(esc_html(LATWAITT_LLM_Factory::missing_api_key_message()));
+            }
+
+            // phpcs:disable WordPress.Security.NonceVerification.Missing -- verified in authorize()
+            $attachment_ids = isset($_POST['attachment_ids']) ? array_map('absint', (array) wp_unslash($_POST['attachment_ids'])) : array();
+            $raw_langs      = isset($_POST['target_langs']) ? array_map('sanitize_text_field', (array) wp_unslash($_POST['target_langs'])) : array();
+            $select_all     = isset($_POST['select_all']) && absint(wp_unslash($_POST['select_all'])) === 1;
+            $filters        = isset($_POST['filters']) && is_array($_POST['filters'])
+                ? array_map('sanitize_text_field', array_filter((array) wp_unslash($_POST['filters']), 'is_scalar'))
+                : array();
+            $force_full     = isset($_POST['force_full']) && absint(wp_unslash($_POST['force_full'])) === 1;
+            $again_scope    = isset($_POST['again_scope']) ? sanitize_key(wp_unslash($_POST['again_scope'])) : '';
+            // phpcs:enable WordPress.Security.NonceVerification.Missing
+
+            $again_mode = '';
+            if ($force_full) {
+                $again_mode = $again_scope === 'all'
+                    ? LATWAITT_TRP_Service::MODE_AGAIN
+                    : ($again_scope === 'keep_latw' ? LATWAITT_TRP_Service::MODE_AGAIN_KEEP_LATW : LATWAITT_TRP_Service::MODE_AGAIN_MACHINE);
+            }
+
+            if ($again_mode === LATWAITT_TRP_Service::MODE_AGAIN_KEEP_LATW) {
+                $this->require_registry_ready();
+            }
+
+            // Only languages the site translates into.
+            $languages    = LATWAITT_Media_Translation::target_languages();
+            $target_langs = array_values(array_intersect(array_unique($raw_langs), $languages));
+
+            if (empty($target_langs)) {
+                throw new Exception(esc_html__('Select at least one target language.', 'latw-ai-translation-for-translatepress'));
+            }
+
+            $limit     = LATWAITT_String_Translator::BULK_LIMIT;
+            $remaining = 0;
+
+            if ($select_all) {
+                $args      = LATWAITT_Media_Translation::normalize_args($filters, $languages);
+                $total     = LATWAITT_Media_Translation::count_matching($args, $languages);
+                $ids       = LATWAITT_Media_Translation::matching_ids($args, $languages, $limit);
+                $remaining = max(0, $total - count($ids));
+            } else {
+                // The ids are checked: they must be images of the Media Library.
+                $ids = LATWAITT_Media_Translation::image_ids($attachment_ids);
+                if (count($ids) > $limit) {
+                    $remaining = count($ids) - $limit;
+                    $ids       = array_slice($ids, 0, $limit);
+                }
+            }
+
+            if (empty($ids)) {
+                throw new Exception(esc_html__('Select at least one image.', 'latw-ai-translation-for-translatepress'));
+            }
+
+            // original id => text, each original once however many images use it.
+            $originals = LATWAITT_Media_Translation::originals_for_attachments($ids);
+
+            if (empty($originals)) {
+                throw new Exception(esc_html__('None of the selected images has text TranslatePress collected. Open a page that shows them first.', 'latw-ai-translation-for-translatepress'));
+            }
+
+            $string_ids = array();
+            foreach (array_keys($originals) as $original_id) {
+                $string_ids[] = LATWAITT_String_Translator::make_id(LATWAITT_String_Translator::TYPE_REGULAR, $original_id);
+            }
+            $string_ids = array_values(array_unique($string_ids));
+
+            $this->logger->info('queue_media_translations called', array(
+                'images'       => count($ids),
+                'strings'      => count($string_ids),
+                'target_langs' => $target_langs,
+                'select_all'   => $select_all,
+                'again'        => $again_mode,
+            ));
+
+            $created = array();
+            $errors  = array();
+            $nothing = 0;
+
+            foreach ($target_langs as $target_lang) {
+                $result = LATWAITT_String_Translator::dispatch_string_translation($string_ids, '', $target_lang, $again_mode);
+
+                if (is_wp_error($result)) {
+                    if ($result->get_error_code() === 'empty_batch') {
+                        $nothing++;
+                    }
+                    $errors[] = $result->get_error_message();
+                    continue;
+                }
+
+                foreach ($result as $queue_id) {
+                    $created[] = (int) $queue_id;
+                }
+            }
+
+            if (empty($created)) {
+                if ($again_mode === '' && $nothing === count($target_langs)) {
+                    throw new Exception(esc_html__('Everything TranslatePress collected for the selected images is already translated, or already queued, in the selected languages.', 'latw-ai-translation-for-translatepress'));
+                }
+
+                throw new Exception(esc_html(
+                    !empty($errors) ? implode('; ', array_unique($errors)) : __('Nothing was queued.', 'latw-ai-translation-for-translatepress')
+                ));
+            }
+
+            $message = sprintf(
+                /* translators: 1: number of batches queued, 2: number of distinct texts, 3: number of images the texts come from */
+                __('%1$d batch(es) queued: %2$d distinct text(s) from %3$d image(s), each sent once.', 'latw-ai-translation-for-translatepress'),
+                count($created),
+                count($string_ids),
+                count($ids)
+            );
+
+            if ($remaining > 0) {
+                $message .= ' ' . sprintf(
+                    /* translators: 1: number of images queued in this run, 2: number of further images that match */
+                    __('The first %1$d images were queued; %2$d more match. Narrow the filters or run it again when these have finished.', 'latw-ai-translation-for-translatepress'),
+                    count($ids),
+                    $remaining
+                );
+            }
+
+            wp_send_json_success(array(
+                'message'         => $this->with_cloud_job($message),
+                'translation_ids' => $created,
+                'errors'          => array_values(array_unique($errors)),
+            ));
+        } catch (Throwable $e) {
+            $this->bail($e, 'queue_media_translations');
+        }
+    }
+
+    /**
+     * One image's texts with their translations, for the Media screen's
+     * read-only preview window. Writes nothing.
+     */
+    public function preview_media() {
+        try {
+            $this->authorize();
+
+            if (!LATWAITT_Media_Translation::is_available()) {
+                throw new Exception(esc_html__('TranslatePress is not active.', 'latw-ai-translation-for-translatepress'));
+            }
+
+            // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in authorize()
+            $attachment_id = isset($_POST['attachment_id']) ? absint(wp_unslash($_POST['attachment_id'])) : 0;
+
+            $result = $attachment_id > 0
+                ? LATWAITT_Media_Translation::preview($attachment_id, LATWAITT_Media_Translation::target_languages(), LATWAITT_TRP_Service::get_active_languages())
+                : null;
+
+            if ($result === null) {
+                throw new Exception(esc_html__('Invalid parameters', 'latw-ai-translation-for-translatepress'));
+            }
+
+            $registry_ready = LATWAITT_String_Registry::is_ready();
+
+            wp_send_json_success(array_merge($result, array(
+                'registry_ready' => $registry_ready,
+            )));
+        } catch (Throwable $e) {
+            $this->bail($e, 'preview_media');
         }
     }
 
@@ -1009,6 +1225,62 @@ class LATWAITT_AJAX_Handler {
     }
 
     /**
+     * A small fingerprint of the work still in flight, for the screens'
+     * self-refresh (admin.js, latwaittStartActivityPolling).
+     *
+     * Covers every active row (the same statuses the Active Translation Queue
+     * lists, every element type: the queue section shows them all). The
+     * fingerprint changes when a job starts, moves to the next status,
+     * finishes, fails, is cancelled or a new one appears. One indexed
+     * `status` read, no joins and nothing from the row bodies, so a screen
+     * can ask every few seconds.
+     *
+     * Response: { active: bool, count: int, fingerprint: string } — the
+     * fingerprint is '' when nothing is active.
+     */
+    public function queue_activity() {
+        try {
+            $this->authorize('POST');
+
+            // A site whose WP-Cron does not run still prepares what the
+            // screens requested while one of them is open.
+            LATWAITT_Request_Queue::run_if_overdue();
+
+            global $wpdb;
+            $table_name = LATWAITT_Database::get_table_name();
+
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- must be live: the point is to see a job finish
+            $rows = $wpdb->get_results(
+                $wpdb->prepare(
+                    'SELECT id, status FROM %i WHERE status IN (%s, %s, %s, %s, %s, %s) ORDER BY id ASC LIMIT 5000',
+                    $table_name,
+                    'requested',
+                    'pending',
+                    'preparing',
+                    'queued',
+                    'in_progress',
+                    'cloud'
+                ),
+                ARRAY_A
+            );
+
+            $parts = array();
+            foreach ((array) $rows as $row) {
+                $parts[] = (int) $row['id'] . ':' . $row['status'];
+            }
+
+            wp_send_json_success(array(
+                'active'      => !empty($parts),
+                'count'       => count($parts),
+                'fingerprint' => empty($parts) ? '' : md5(implode(',', $parts)),
+            ));
+
+        } catch (Throwable $e) {
+            $this->bail($e, 'queue_activity');
+        }
+    }
+
+    /**
      * Run the response checker on demand (for hosts without a working cron).
      */
     public function check_responses() {
@@ -1073,6 +1345,22 @@ class LATWAITT_AJAX_Handler {
                 throw new Exception(esc_html__('Translation has already finished', 'latw-ai-translation-for-translatepress'));
             }
 
+            // A request nobody has started preparing: cancelled in one atomic
+            // step, so it cannot become a job in the same moment. Once the
+            // worker has taken it, it is a job a moment later and is
+            // cancelled as a job then.
+            if ($status === LATWAITT_Request_Queue::STATUS) {
+                if (!LATWAITT_Request_Queue::cancel($translation_id)) {
+                    throw new Exception(esc_html__('This translation is being prepared right now. Cancel it from the queue in a moment.', 'latw-ai-translation-for-translatepress'));
+                }
+
+                $this->logger->info('Requested translation cancelled', array('translation_id' => $translation_id));
+
+                wp_send_json_success(array(
+                    'message' => __('Translation cancelled', 'latw-ai-translation-for-translatepress'),
+                ));
+            }
+
             // Waiting for LATW Cloud: it is told first — otherwise it would ask
             // for the item again and this site would prepare it anew. Only when
             // LATW Cloud no longer works for this site is the row cancelled
@@ -1099,15 +1387,28 @@ class LATWAITT_AJAX_Handler {
                 ));
             }
 
-            LATWAITT_Database::update_translation($translation_id, array(
+            // Only from the status read above: a job that moved on in the
+            // meantime (its answer is being written, or it finished) is not
+            // marked cancelled after the fact. The queue's own writes are
+            // conditional the same way (LATWAITT_Database::update_translation_if_status()),
+            // so whichever comes first wins.
+            $cancelled = LATWAITT_Database::update_translation_if_status($translation_id, array(
                 'status'        => 'cancelled',
                 'error_message' => 'Cancelled by user',
-            ));
+            ), $status);
 
-            $this->logger->info('Translation cancelled', array('translation_id' => $translation_id));
+            if (!$cancelled) {
+                throw new Exception(esc_html__('This translation has just moved on and can no longer be cancelled. Reload the page to see its status.', 'latw-ai-translation-for-translatepress'));
+            }
+
+            $this->logger->info('Translation cancelled', array('translation_id' => $translation_id, 'was' => $status));
 
             wp_send_json_success(array(
-                'message' => __('Translation cancelled', 'latw-ai-translation-for-translatepress'),
+                // 'preparing' is a job this site is sending to the AI engine
+                // right now: the engine may already be working on it.
+                'message' => $status === 'preparing'
+                    ? __('Translation cancelled. It was already being sent to the AI engine, which may still charge for it; its answer will not be saved.', 'latw-ai-translation-for-translatepress')
+                    : __('Translation cancelled', 'latw-ai-translation-for-translatepress'),
             ));
 
         } catch (Throwable $e) {

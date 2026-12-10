@@ -3,7 +3,7 @@
  * Plugin Name: LATW AI Translation for TranslatePress – Automatic Translation with OpenAI & Gemini
  * Plugin URI: https://latw.ai/
  * Description: AI translation for TranslatePress — OpenAI, Gemini, Google Translate and MyMemory for your site's strings, as a TranslatePress engine and as a batch queue.
- * Version: 1.3.1
+ * Version: 1.4.0
  * Author: Szymon Zawadzki
  * License: GPLv2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -17,7 +17,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('LATWAITT_VERSION', '1.3.1');
+define('LATWAITT_VERSION', '1.4.0');
 define('LATWAITT_PLUGIN_FILE', __FILE__);
 define('LATWAITT_PLUGIN_DIR', plugin_dir_path(__FILE__));
 define('LATWAITT_PLUGIN_URL', plugin_dir_url(__FILE__));
@@ -206,9 +206,12 @@ final class LATW_AI_Translation_For_TranslatePress {
             'class-latwaitt-short-description-strings',
             'class-latwaitt-seo-strings',
             'class-latwaitt-term-strings',
+            'class-latwaitt-slug-strings',
             'class-latwaitt-string-translator',
+            'class-latwaitt-media-translation',
             'class-latwaitt-trp-editor',
             'class-latwaitt-queue',
+            'class-latwaitt-request-queue',
             'class-latwaitt-response-checker',
             // Tier
             'class-latwaitt-freemium',
@@ -319,6 +322,7 @@ final class LATW_AI_Translation_For_TranslatePress {
     public function deactivate() {
         wp_clear_scheduled_hook('latwaitt_daily_maintenance');
         wp_clear_scheduled_hook('latwaitt_check_response_statuses');
+        wp_clear_scheduled_hook('latwaitt_prepare_requested');
         // Look at the queue afresh on reactivation, so work left behind is not skipped.
         delete_option('latwaitt_cron_idle');
 

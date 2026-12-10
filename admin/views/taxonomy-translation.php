@@ -109,22 +109,13 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
 
     <div class="latwaitt-translations-panel" data-taxonomy="<?php echo esc_attr($latwaitt_current_tax); ?>">
 
-        <?php
-        // Hidden fields carried by the search form so filters stay intact.
-        // status_filter is always emitted — even when '' ("All").
-        $latwaitt_hidden_filters = array(
-            'taxonomy'      => $latwaitt_current_tax,
-            'status_filter' => $latwaitt_status_filter,
-        );
-        ?>
-
         <!-- Filter Bar -->
         <div class="latwaitt-filter-bar" data-tab="taxonomy-translation">
             <form method="get" id="latwaitt-tax-filter-form">
                 <input type="hidden" name="page" value="latwaitt-taxonomy-translation">
-                <?php if ($latwaitt_search !== ''): ?>
-                <input type="hidden" name="s" value="<?php echo esc_attr($latwaitt_search); ?>">
-                <?php endif; ?>
+
+                <label class="screen-reader-text" for="latwaitt-tax-search-input"><?php esc_html_e('Search', 'latw-ai-translation-for-translatepress'); ?></label>
+                <input type="search" class="latwaitt-filter-search" id="latwaitt-tax-search-input" name="s" value="<?php echo esc_attr($latwaitt_search); ?>" placeholder="<?php esc_attr_e('Search terms…', 'latw-ai-translation-for-translatepress'); ?>">
 
                 <label class="latwaitt-filter-label" for="latwaitt-filter-taxonomy"><?php esc_html_e('Taxonomy:', 'latw-ai-translation-for-translatepress'); ?>
                     <select name="taxonomy" id="latwaitt-filter-taxonomy" onchange="this.form.submit()">
@@ -169,56 +160,15 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
             </form>
         </div>
 
-        <!-- Top tablenav -->
+        <!-- Bulk actions and pagination -->
         <div class="tablenav top">
-            <div class="alignleft actions bulkactions">
-                <label class="screen-reader-text" for="latwaitt-tax-mode"><?php esc_html_e('What to translate', 'latw-ai-translation-for-translatepress'); ?></label>
-                <select id="latwaitt-tax-mode">
-                    <option value=""><?php esc_html_e('Missing translations only', 'latw-ai-translation-for-translatepress'); ?></option>
-                    <option value="machine"><?php esc_html_e('Translate again: machine translations only', 'latw-ai-translation-for-translatepress'); ?></option>
-                    <?php // Disabled until LATW has read its earlier translations; LATWAITT_AJAX_Handler refuses it until then too. ?>
-                    <option value="keep_latw" <?php disabled(!LATWAITT_String_Registry::is_ready()); ?>><?php esc_html_e('Translate again: machine translations, except those made with LATW', 'latw-ai-translation-for-translatepress'); ?></option>
-                    <option value="all"><?php esc_html_e('Translate again: everything, from scratch', 'latw-ai-translation-for-translatepress'); ?></option>
-                </select>
-                <button type="button" class="button button-primary" id="latwaitt-translate-terms-btn">
-                    <span class="latwaitt-mark" aria-hidden="true"></span>
-                    <?php esc_html_e('Translate Selected', 'latw-ai-translation-for-translatepress'); ?>
-                </button>
-                <?php if ($latwaitt_is_hierarchical): ?>
-                <label class="latwaitt-filter-label latwaitt-tax-children-toggle" for="latwaitt-tax-include-children">
-                    <input type="checkbox" id="latwaitt-tax-include-children" value="1">
-                    <?php esc_html_e('Include subcategories when selecting a parent', 'latw-ai-translation-for-translatepress'); ?>
-                </label>
-                <?php endif; ?>
-                <span id="latwaitt-tax-status" class="latwaitt-inline-status"></span>
-            </div>
-
-            <!-- Search -->
-            <form method="get" class="search-box">
-                <input type="hidden" name="page" value="latwaitt-taxonomy-translation">
-                <input type="hidden" name="per_page" value="<?php echo esc_attr($latwaitt_per_page); ?>">
-                <?php foreach ($latwaitt_hidden_filters as $latwaitt_hf_name => $latwaitt_hf_value): ?>
-                <input type="hidden" name="<?php echo esc_attr($latwaitt_hf_name); ?>" value="<?php echo esc_attr($latwaitt_hf_value); ?>">
-                <?php endforeach; ?>
-                <label class="screen-reader-text" for="latwaitt-tax-search-input"><?php esc_html_e('Search', 'latw-ai-translation-for-translatepress'); ?></label>
-                <input type="search" id="latwaitt-tax-search-input" name="s" value="<?php echo esc_attr($latwaitt_search); ?>" placeholder="<?php esc_attr_e('Search terms…', 'latw-ai-translation-for-translatepress'); ?>">
-                <input type="submit" class="button" value="<?php esc_attr_e('Search', 'latw-ai-translation-for-translatepress'); ?>">
-                <?php if ($latwaitt_search !== ''): ?>
-                    <a href="<?php echo esc_url(remove_query_arg('s', $latwaitt_pag_base)); ?>" class="button"><?php esc_html_e('Clear', 'latw-ai-translation-for-translatepress'); ?></a>
-                <?php endif; ?>
-            </form>
+            <?php LATWAITT_Admin::render_bulk_actions('taxonomy', $latwaitt_current_tax, 'latwaitt-tax-status'); ?>
 
             <?php $latwaitt_render_pagination(); ?>
             <br class="clear">
         </div>
 
-        <ul class="latwaitt-lang-legend" aria-hidden="true">
-            <li><span class="latwaitt-lang-state is-missing"></span> <?php esc_html_e('Not translated', 'latw-ai-translation-for-translatepress'); ?></li>
-            <li><span class="latwaitt-lang-state is-outdated"></span> <?php esc_html_e('Partly translated', 'latw-ai-translation-for-translatepress'); ?></li>
-            <li><span class="latwaitt-lang-state is-current"></span> <?php esc_html_e('Translated', 'latw-ai-translation-for-translatepress'); ?></li>
-            <li><span class="latwaitt-lang-state is-queued"></span> <?php esc_html_e('Queued', 'latw-ai-translation-for-translatepress'); ?></li>
-            <li><span class="latwaitt-lang-state is-progress"></span> <?php esc_html_e('Translating', 'latw-ai-translation-for-translatepress'); ?></li>
-        </ul>
+        <?php include LATWAITT_PLUGIN_DIR . 'admin/views/partials/lang-legend.php'; ?>
 
         <?php if (empty($latwaitt_items)): ?>
             <div class="notice notice-info"><p><?php esc_html_e('No terms match your filters.', 'latw-ai-translation-for-translatepress'); ?></p></div>
@@ -381,4 +331,11 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
         <?php endif; ?>
     </div>
     <?php endif; ?>
+
+    <?php
+    $latwaitt_tm_title    = __('Translate selected terms', 'latw-ai-translation-for-translatepress');
+    $latwaitt_tm_memory   = 'latwaitt_mode_taxonomy';
+    $latwaitt_tm_children = $latwaitt_is_hierarchical;
+    include LATWAITT_PLUGIN_DIR . 'admin/views/partials/translate-modal.php';
+    ?>
 </div>

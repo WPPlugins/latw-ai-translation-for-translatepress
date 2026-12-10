@@ -1,5 +1,6 @@
 /**
- * String Translation screen: selection and the "what to translate" choice.
+ * String Translation screen: selection. What to translate is asked in the
+ * bulk translate window (admin.js, latwaittOpenTranslateModal).
  *
  * The header and footer boxes toggle every row; a row's own "All Languages"
  * box toggles that row's target languages, skipping the ones with a job in
@@ -9,10 +10,6 @@
  * than the page shows, a bar offers to select all of them. The choice lives
  * on that bar as data-selected-all, which admin.js reads when it queues:
  * the request then carries the filters instead of ids.
- *
- * Choosing a Translate Again mode ticks the languages that are already
- * translated too — replacing those is the point of it; going back to
- * "missing translations only" restores the screen's own defaults.
  */
 ( function ( $ ) {
 	var $matching = $( '#latwaitt-strings-select-matching' );
@@ -65,19 +62,5 @@
 		var sid = $( this ).data( 'string-id' );
 		var checked = $( this ).prop( 'checked' );
 		$( '.latwaitt-target-lang-cb[data-string-id="' + sid + '"]' ).not( ':disabled' ).prop( 'checked', checked );
-	} );
-
-	$( document ).on( 'change', '#latwaitt-strings-mode', function () {
-		var again = $( this ).val() !== '';
-
-		$( '.latwaitt-target-lang-cb' ).not( ':disabled' ).each( function () {
-			$( this ).prop( 'checked', again || $( this ).attr( 'data-state' ) !== 'translated' );
-		} );
-
-		$( '.latwaitt-string-select-all-langs' ).not( ':disabled' ).each( function () {
-			var sid = $( this ).data( 'string-id' );
-			var $langs = $( '.latwaitt-target-lang-cb[data-string-id="' + sid + '"]' ).not( ':disabled' );
-			$( this ).prop( 'checked', $langs.length > 0 && $langs.length === $langs.filter( ':checked' ).length );
-		} );
 	} );
 } )( jQuery );

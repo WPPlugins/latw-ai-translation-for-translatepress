@@ -166,7 +166,9 @@
     font-size: 11.5px;
     line-height: 1.5;
     color: var(--lt-faint);
-    word-break: break-all;
+    /* Breaks only a token too long for the line (a file name, a key);
+       ordinary words such as an image title wrap between words. */
+    overflow-wrap: anywhere;
 }
 .latwaitt-ui :is(.wrap, .latwaitt-modal) .latwaitt-text-error,
 .latwaitt-ui :is(.wrap, .latwaitt-modal) .latwaitt-text-error strong {
@@ -1406,17 +1408,28 @@
 .latwaitt-ui .wrap .latwaitt-filter-bar .button {
     min-height: 36px;
 }
+/* Search, first field of the filter bar on every listing: one form, so
+   Filter and Enter in the field both apply the search and the filters. */
+.latwaitt-ui .wrap .latwaitt-filter-bar input.latwaitt-filter-search {
+    width: 240px;
+    max-width: 100%;
+    margin: 0;
+    min-height: 36px;
+    height: 36px;
+    padding-top: 0;
+    padding-bottom: 0;
+    padding-left: 34px;
+    font-size: 13.5px;
+    background: var(--lt-surface) url("data:image/svg+xml;utf8,%3Csvg%20xmlns%3D%27http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%27%20viewBox%3D%270%200%2016%2016%27%3E%3Ccircle%20cx%3D%277%27%20cy%3D%277%27%20r%3D%274.75%27%20fill%3D%27none%27%20stroke%3D%27%2371717A%27%20stroke-width%3D%271.5%27%2F%3E%3Cpath%20d%3D%27M10.5%2010.5l3%203%27%20stroke%3D%27%2371717A%27%20stroke-width%3D%271.5%27%20stroke-linecap%3D%27round%27%2F%3E%3C%2Fsvg%3E") no-repeat 11px 50% / 15px 15px;
+}
 /* String & Taxonomy Translation: options too long for the 200px filter width */
 .latwaitt-ui .wrap .latwaitt-filter-label #latwaitt-filter-placement,
-.latwaitt-ui .wrap .latwaitt-filter-label #latwaitt-filter-taxonomy,
-.latwaitt-ui .wrap #latwaitt-strings-mode,
-.latwaitt-ui .wrap #latwaitt-tax-mode {
+.latwaitt-ui .wrap .latwaitt-filter-label #latwaitt-filter-taxonomy {
     max-width: 340px;
     min-height: 36px;
     font-size: 13.5px;
 }
-.latwaitt-ui .wrap .latwaitt-filter-checkbox,
-.latwaitt-ui .wrap .latwaitt-tax-children-toggle {
+.latwaitt-ui .wrap .latwaitt-filter-checkbox {
     cursor: pointer;
     color: var(--lt-ink-2);
 }
@@ -1472,6 +1485,7 @@
 .latwaitt-ui .wrap .tablenav .actions {
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
     gap: 8px;
     float: none;
     padding: 0;
@@ -1807,7 +1821,7 @@
     border-color: var(--lt-line);
 }
 
-/* Legend of those icons, in the toolbar above the table */
+/* Legend of those icons, below the toolbar above the table (partials/lang-legend.php) */
 .latwaitt-ui .wrap .latwaitt-lang-legend {
     display: flex;
     flex-wrap: wrap;
@@ -2244,6 +2258,24 @@ body.latwaitt-ui .wrap .button .dashicons {
 }
 .latwaitt-modal-body {
     padding: 24px;
+}
+/* A window that asks a few questions: the bulk translate window. */
+.latwaitt-modal-content.latwaitt-modal-narrow {
+    width: 640px;
+}
+.latwaitt-ui .latwaitt-modal fieldset.latwaitt-field {
+    min-width: 0;
+    margin: 0 0 20px;
+    padding: 0;
+    border: 0;
+}
+.latwaitt-ui .latwaitt-modal fieldset.latwaitt-field > legend {
+    margin-bottom: 8px;
+    padding: 0;
+}
+.latwaitt-ui .latwaitt-modal .latwaitt-translate-modal-count {
+    margin: 0 0 16px;
+    font-weight: 500;
 }
 .latwaitt-modal-actions {
     display: flex;
@@ -2894,6 +2926,10 @@ body.latwaitt-ui .wrap .button .dashicons {
         margin-left: 0;
         width: 100%;
     }
+    .latwaitt-ui .wrap .latwaitt-filter-bar form,
+    .latwaitt-ui .wrap .latwaitt-filter-bar input.latwaitt-filter-search {
+        width: 100%;
+    }
     .latwaitt-ui .wrap .tablenav .search-box input[type="search"] {
         flex: 1;
         width: auto;
@@ -2960,4 +2996,46 @@ body.latwaitt-ui .wrap .button .dashicons {
     .latwaitt-ui .wrap .latwaitt-quick-link:hover {
         transform: none;
     }
+}
+
+/* Media screen: thumbnail + name, one narrow column per language */
+.latwaitt-ui .wrap .latwaitt-media-note {
+    margin: 0 0 12px;
+}
+.latwaitt-media-table .latwaitt-media-image {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+}
+.latwaitt-media-table .latwaitt-media-thumb img {
+    display: block;
+    width: 56px;
+    height: 56px;
+    object-fit: cover;
+    border-radius: 6px;
+}
+.latwaitt-media-table .latwaitt-media-name {
+    /* The table lays itself out by content: without a floor the other
+       columns squeeze this one until every word breaks. */
+    min-width: 12em;
+    overflow-wrap: anywhere;
+}
+/* Wide enough for the whole placeholder ("Search file name, title, alt text…"). */
+.latwaitt-ui .wrap .latwaitt-filter-bar input#latwaitt-media-search-input {
+    width: 300px;
+    max-width: 100%;
+}
+.latwaitt-media-table .latwaitt-media-lang-col,
+.latwaitt-media-table .latwaitt-media-lang {
+    width: 120px;
+    white-space: nowrap;
+}
+.latwaitt-media-table .latwaitt-media-used-col {
+    cursor: help;
+}
+.latwaitt-media-table .latwaitt-media-used {
+    white-space: nowrap;
+}
+.latwaitt-media-table .latwaitt-media-lang .latwaitt-muted {
+    white-space: normal;
 }

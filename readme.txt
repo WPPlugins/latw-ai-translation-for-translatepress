@@ -3,7 +3,7 @@ Contributors: szymon0zawadzki
 Tags: translatepress, ai translation, automatic translation, auto translate, openai
 Requires at least: 6.2
 Tested up to: 7.2
-Stable tag: 1.3.1
+Stable tag: 1.4.0
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -61,7 +61,7 @@ Whatever TranslatePress itself collects and lets you translate:
 * Page content: text, headings, buttons, image captions and titles, whichever theme or page builder rendered them. Image alt texts too when TranslatePress's SEO Pack add-on collects them
 * Interface strings of your theme and plugins (gettext), by text domain
 * Page titles and meta descriptions, as TranslatePress collects them
-* URL slugs, when TranslatePress's SEO Pack add-on is active and its automatic slug translation is switched on
+* URL slugs of pages, products, posts and categories, when TranslatePress's SEO Pack add-on is active: made from the translated title, and only where a page has no translated slug yet
 
 **Engines**
 
@@ -77,6 +77,8 @@ Whatever TranslatePress itself collects and lets you translate:
 * Translate Again: translate a finished page again, replacing its machine translations and keeping your hand corrections, replacing only the machine translations LATW did not make, or replacing everything from scratch. Its window lists 20, 50, 100 or 200 pages at a time
 * Preview strings: next to the languages of every page and taxonomy term, see each string with its translation and who made it (not translated, translated automatically, translated with LATW, translated by hand), and which strings a translation would send in each mode, before anything is sent
 * String Translation screen: page strings and theme and plugin strings, translated in batches. Filter for text shared by the whole site (sidebar, menus, header, footer) or for image texts (alt texts, captions, titles), select everything that matches, and translate it again with the same choices as on the Pages screen
+* Media screen: your Media Library images with their alt text, caption and where they are used, and, for each language, how many of their texts are translated. Filter by where an image is used or by translation status, sort and search, preview every text of an image with its translations, and translate many images at once. A text shared by several images is translated once
+* URL slugs: with TranslatePress's SEO Pack, a translated page or category gets a slug made from its translated title. Existing translated slugs are never changed by a translation. Switch it off under Settings > Translation > URL slugs. Regenerate existing slugs from the translated titles on purpose *(Pro)*
 * Image texts: translated together with the page by default. Switch that off under Settings > Translation to translate pages first and their images' texts later, from the String Translation screen
 * **Translate with AI** in the TranslatePress visual editor: fill a single translation, check it, then save
 * Processing modes: Synchronous, Background and Batch at roughly half the price (OpenAI)
@@ -162,7 +164,7 @@ Using a different multilingual setup on another site? Try our sister plugins on 
 * PHP 7.4 or higher
 * [TranslatePress](https://wordpress.org/plugins/translatepress-multilingual/) 3.0 or higher, with at least two languages configured. This is an add-on for TranslatePress, not a standalone translation plugin.
 * An API key for the engine you choose. MyMemory needs none, and LATW Cloud needs a LATW account instead.
-* Working WP-Cron, or a real server cron job calling wp-cron.php, for background translation. If neither is available, the plugin offers a manual "Check Responses" button instead. LATW Cloud does not need WP-Cron.
+* Working WP-Cron, or a real server cron job calling wp-cron.php, for background translation. If neither is available, the plugin offers a manual "Check Responses" button instead. With LATW Cloud, WP-Cron only prepares the pages you queue, and while an AI Translator screen is open they are prepared even without it.
 
 = Third-Party Services =
 
@@ -248,7 +250,7 @@ TranslatePress learns a page's text when that page is rendered in a translated l
 
 Not unless you ask it to. A normal translation only fills in strings TranslatePress has no translation for. A string you edited in the TranslatePress editor, and a theme string translated by its own language file, are never sent to the engine and never written over.
 
-**Translate Again** on the Pages screen translates a page that is already translated again, in the languages you pick. On the String Translation screen the same choice sits next to Translate Selected and works on the strings you select. It asks what to replace:
+**Translate Again** on the Pages screen translates a page that is already translated again, in the languages you pick. On the Taxonomy Translation, Media and String Translation screens the same choice is in the window that **Translate Selected** opens, and works on the rows you select, in the languages ticked in those rows: tick the languages that are already translated too if you want them replaced. It asks what to replace:
 
 * **Machine translations only** (the default) replaces every machine translation of the page — whichever engine made it, including TranslatePress's own — and keeps the strings you corrected by hand.
 * **Machine translations, except those made with LATW** replaces the machine translations other engines made and fills in what is missing, but keeps every string this plugin has already translated, and your hand corrections. Use it when many pages or products share the same text: a paragraph translated with one product is not translated again, or changed, when you redo the next one. It is available a few minutes after you install or update the plugin, once it has read which translations it made earlier.
@@ -264,7 +266,7 @@ With Pro, an assistant connected over MCP can also correct the translation of a 
 
 TranslatePress links a piece of text to a page only when it is part of that page's own title and content. Text that appears on many pages — the sidebar and its widgets, menus, the header, the footer — belongs to no single page, so translating a page on the Pages screen leaves it out, however often you run it.
 
-Translate it on the **String Translation** screen instead. Under **Page strings**, set **Appears in** to "Sidebar, menus, header, footer", tick every row, then choose **Select all strings that match the filters** and **Translate Selected**. Up to 1,000 strings are queued per run; run it again for the rest. To redo older machine translations of that text, set the status filter to "Translated automatically" and choose one of the "Translate again" options next to the button.
+Translate it on the **String Translation** screen instead. Under **Page strings**, set **Appears in** to "Sidebar, menus, header, footer", tick every row, then choose **Select all strings that match the filters** and **Translate Selected**. Up to 1,000 strings are queued per run; run it again for the rest. To redo older machine translations of that text, set the status filter to "Translated automatically", tick the languages you want redone and choose one of the "Translate again" options in the window Translate Selected opens.
 
 The text has to be collected first: TranslatePress learns it the first time a page that shows it is opened in a translated language, by a visitor or by you. A sidebar that only appears on some pages, such as the shop, is collected once one of those pages has been opened.
 
@@ -316,7 +318,9 @@ Yes. TranslatePress collects text from the page as it is rendered, so it does no
 
 = Can I translate URL slugs? =
 
-Only with TranslatePress's SEO Pack add-on, which is what lets TranslatePress translate slugs at all. With SEO Pack active and its automatic slug translation switched on, slugs are translated by this plugin's engine like everything else.
+Only with TranslatePress's SEO Pack add-on, which is what lets TranslatePress translate slugs at all. With SEO Pack active, a page, product, post or category gets a translated slug as soon as its title (or name) is translated: the slug is made from the translated title, for example "Our Services" translated as "Nuestros servicios" becomes /nuestros-servicios/. No extra translation is requested and no extra cost is added.
+
+Only missing slugs are added. A slug that already has a translation is never changed by a translation job, even by Translate Again from scratch, because nothing redirects an old translated address to a new one and links or search results using it would break. The original-language address keeps working: SEO Pack redirects it to the translated one. You can switch this off under Settings > Translation > URL slugs. After slugs are added, purge your page cache so visitors see the new addresses. With Pro you can also regenerate existing slugs from the translated titles on purpose; the old translated addresses are not redirected, so do that only when you accept that.
 
 = Can I translate from a chat with Claude or ChatGPT? =
 
@@ -328,7 +332,7 @@ Yes. The History screen shows every past translation from the Pages and String T
 
 = How are translations queued? =
 
-Jobs go to your chosen engine and are collected by WP-Cron in the background, so long pages do not time out. Cron health is shown on the dashboard. If your host blocks WP-Cron, enable **Manual Check Responses** in Settings > Advanced to get a button that collects finished jobs on demand. With LATW Cloud no cron is involved.
+Pressing Translate only adds your pages, products or categories to the queue and returns at once, so you can queue hundreds in one go and close the window. WP-Cron then prepares each one in the background, sends it to your chosen engine and collects the result, so long pages do not time out. Cron health is shown on the dashboard. If your host blocks WP-Cron, enable **Manual Check Responses** in Settings > Advanced to get a button that processes the queue on demand. With LATW Cloud the cron only prepares the pages; LATW Cloud does the translating. If WP-Cron is not running, the pages you queue are still prepared while an AI Translator screen is open.
 
 = What happens to my translations if I delete the plugin? =
 
@@ -350,6 +354,21 @@ The version you have keeps working, but you stop receiving updates until you ren
 8. Pick your engine. The free version includes LATW Cloud, OpenAI, Google Gemini, Google Translate and MyMemory. Pro adds Claude, DeepL and your own model.
 
 == Changelog ==
+
+= 1.4.0 =
+* **New: translated URL slugs.** When TranslatePress SEO Pack is active, pages, products, posts and categories get a URL slug made from their translated title as soon as they are translated. URLs that already have a translation are never changed, and the original URL keeps working. Switch it off under Settings > Translation > URL slugs.
+* **New: Media translation screen.** A new **Media** screen lists your Media Library images with their alt text, caption and how many products, posts and pages use them, and shows for each language how many of an image's texts are translated. Filter and sort the list, preview every text of an image, and translate many images in one go: a text shared by several images, such as one alt text on a whole product range, is translated once. Only texts TranslatePress has collected are translated; it collects alt texts only with its SEO Pack add-on.
+* Improvement: queueing many pages, products or categories at once no longer needs the browser window to stay open — LATW prepares them in the background, and the queue shows them as waiting to be prepared
+* Improvement: Preview strings on the Pages and Taxonomy Translation screens now shows the page's translated URL slug, or the slug a translation would add
+* Improvement: the translation screens look the same above the table: the search sits in the row with the filters, and every screen, String Translation included, shows the legend of translation states below the toolbar
+* Improvement: bulk actions work the same on every translation screen: Translate Selected opens a window that asks what to translate (missing translations only or one of the Translate again choices), and on the Taxonomy Translation screen whether to include subcategories, which now also covers subcategories not shown on the current page
+* Fix: the Pages, Taxonomy Translation and String Translation screens now update a translation's status by themselves while it is in progress and when it finishes, without reloading the page
+* Fix: the Taxonomy Translation and String Translation screens and the Translate Again window on the Pages screen remember the translation mode you chose last, instead of going back to the first one after every reload
+* Fix: times on the History screen and the log are shown in your site's time zone, and the "Last Modified" time on the Pages screen is no longer shifted by your time zone offset
+* Fix: cancelling a translation that was already being sent to the AI no longer lets it finish and save anyway. Its answer is now thrown away, and the message says the AI may still charge for it
+* Fix: Preview strings and the String Translation list showed `&amp;` in place of "&" in texts such as "Audio & Radio"
+* Fix: with WooCommerce, filtering the Taxonomy Translation screen to product categories added an empty column that squeezed category names until they broke mid-word
+* Fix: the message shown after queueing on the Taxonomy Translation screen can be closed, as on the other screens
 
 = 1.3.1 =
 * **New: Preview strings on the Pages and Taxonomy Translation screens.** A button next to the languages of every page and term shows each string with its translation and who made it: not translated, translated automatically, translated with LATW or translated by hand. Pick a translation mode and it shows which strings would be sent and why the others would be kept, before you send anything.
@@ -402,6 +421,9 @@ The version you have keeps working, but you stop receiving updates until you ren
 * First release.
 
 == Upgrade Notice ==
+
+= 1.4.0 =
+When TranslatePress SEO Pack is active, translating a page or category now also adds a translated URL slug if it has none, made from the translated title. Existing translated slugs are never changed. Turn it off under Settings > Translation > URL slugs; purge your page cache after slugs are added. Also adds a Media screen for translating the texts of your Media Library images in bulk. Translate buttons now only add the pages to the queue and return at once; LATW prepares them in the background, so WP-Cron needs to be running (or use Process queue now). On the Taxonomy Translation and String Translation screens, Translate again is now chosen in the window Translate Selected opens, and the languages to redo are the ones ticked in the rows.
 
 = 1.3.1 =
 Adds Preview strings on the Pages and Taxonomy Translation screens: see every string, its translation and who made it, and what a translation would send, before you send it. Nothing changes for translations already on your site.

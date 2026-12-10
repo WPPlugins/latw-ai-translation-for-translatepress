@@ -782,6 +782,40 @@ class LATWAITT_Database
     }
 
     /**
+     * Update a translation only while it still has the given status, in one
+     * statement, so a change made in between (the user cancelling it) is
+     * never overwritten.
+     *
+     * The queue moves a job it is working on out of 'preparing'; the user can
+     * cancel it in the meantime from the Active Translation Queue. Every write
+     * that ends that work goes through here, and loses to the cancel.
+     *
+     * @param int    $id
+     * @param array  $data     Columns to write; must include 'status' when the
+     *                         status is to change (updated_at is set here).
+     * @param string $expected The status the row must still have.
+     * @return bool True when the row had that status and was updated.
+     */
+    public static function update_translation_if_status($id, array $data, $expected)
+    {
+        global $wpdb;
+
+        $data['updated_at'] = current_time('mysql', true);
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- own plugin table, conditional update, self::flush_cache() below handles the cache
+        $result = $wpdb->update(
+            self::get_table_name(),
+            $data,
+            array('id' => (int) $id, 'status' => (string) $expected),
+            null,
+            array('%d', '%s')
+        );
+        self::flush_cache();
+
+        return is_int($result) && $result > 0;
+    }
+
+    /**
      * Atomically claim a translation for processing by changing its status to 'checking'.
      * Returns true only if the row was actually updated (i.e. this process won the race).
      */

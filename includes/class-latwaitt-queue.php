@@ -167,7 +167,7 @@ class LATWAITT_Queue {
             $row = LATWAITT_Database::get_translation($translation_id);
             if ($row && $row['status'] === 'completed') {
                 LATWAITT_TRP_Service::release_locks($lock_owner, true);
-            } elseif ($row && $row['status'] === 'failed') {
+            } elseif ($row && in_array($row['status'], array('failed', 'cancelled'), true)) {
                 LATWAITT_TRP_Service::release_locks($lock_owner, false);
             }
 
@@ -296,8 +296,7 @@ class LATWAITT_Queue {
             throw new Exception(esc_html($response_data->get_error_message()));
         }
 
-        LATWAITT_Database::update_translation($translation_id, array(
-            'status'                => $response_data['status'],
+        $submitted = array(
             'response_id'           => $response_data['id'],
             'response_status'       => $response_data['status'],
             'response_submitted_at' => current_time('mysql', true),
@@ -305,7 +304,21 @@ class LATWAITT_Queue {
             'model'                 => $response_data['model'] ?? $provider->get_model(),
             'provider'              => $provider->get_provider_id(),
             'reasoning_effort'      => self::effort_for($provider),
-        ));
+        );
+
+        // Cancelled while it was being submitted: the row stays cancelled, so
+        // the poller never collects the answer and nothing is written. The
+        // response id is kept for History.
+        if (!LATWAITT_Database::update_translation_if_status($translation_id, array_merge(array('status' => $response_data['status']), $submitted), 'preparing')) {
+            LATWAITT_Database::update_translation($translation_id, $submitted);
+
+            $this->logger->info('Job cancelled while it was being submitted; its answer will not be collected', array(
+                'translation_id' => $translation_id,
+                'response_id'    => $response_data['id'],
+            ));
+
+            return;
+        }
 
         $this->logger->info('Job submitted', array_merge(array(
             'translation_id' => $translation_id,
@@ -376,6 +389,18 @@ class LATWAITT_Queue {
             'target_lang'    => $target_lang,
         ), $log_context));
 
+        // The engine call can take minutes, and the job can be cancelled from
+        // the queue meanwhile. Taking the row from 'preparing' to 'saving' in
+        // one statement decides it: a cancelled job keeps its status and its
+        // answer is not written (the poller's claim does the same for Batch
+        // and Background rows). The engine was paid either way, so the cost
+        // is still recorded.
+        if (!LATWAITT_Database::update_translation_if_status($translation_id, array('status' => 'saving'), 'preparing')) {
+            LATWAITT()->response_checker->record_discarded_answer($translation_id, $result);
+
+            return;
+        }
+
         LATWAITT()->response_checker->complete_from_result($translation_id, $result);
     }
 
@@ -403,10 +428,25 @@ class LATWAITT_Queue {
      * Mark a job as failed.
      */
     private function fail($translation_id, $message, $context = array()) {
-        LATWAITT_Database::update_translation($translation_id, array(
+        $data = array(
             'status'        => 'failed',
             'error_message' => $message,
-        ));
+        );
+
+        // A job the user cancelled while it was being sent stays cancelled.
+        if (!LATWAITT_Database::update_translation_if_status($translation_id, $data, 'preparing')) {
+            $row = LATWAITT_Database::get_translation($translation_id);
+            if ($row && $row['status'] === 'cancelled') {
+                $this->logger->info('Cancelled job failed while it was being sent', array(
+                    'translation_id' => $translation_id,
+                    'error'          => $message,
+                ));
+
+                return;
+            }
+
+            LATWAITT_Database::update_translation($translation_id, $data);
+        }
 
         $this->logger->error('Job submission failed', array_merge(array(
             'translation_id' => $translation_id,
@@ -587,8 +627,9 @@ class LATWAITT_Queue {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
         $stats['pending'] = (int) $wpdb->get_var(
             $wpdb->prepare(
-                'SELECT COUNT(*) FROM %i WHERE status IN (%s, %s)',
+                'SELECT COUNT(*) FROM %i WHERE status IN (%s, %s, %s)',
                 $table_name,
+                'requested',
                 'pending',
                 'preparing'
             )
@@ -657,7 +698,7 @@ class LATWAITT_Queue {
         $params = array_merge(
             array($table_name, (string) $element_type),
             $object_ids,
-            array('pending', 'preparing', 'queued', 'in_progress', 'cloud')
+            array('requested', 'pending', 'preparing', 'queued', 'in_progress', 'cloud')
         );
 
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- placeholders generated, values bound below
@@ -665,7 +706,7 @@ class LATWAITT_Queue {
                 FROM %i
                 WHERE element_type = %s
                   AND source_post_id IN ({$placeholders})
-                  AND status IN (%s, %s, %s, %s, %s)";
+                  AND status IN (%s, %s, %s, %s, %s, %s)";
 
         // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery
         $rows = $wpdb->get_results($wpdb->prepare($sql, $params), ARRAY_A);
@@ -703,8 +744,9 @@ class LATWAITT_Queue {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
         $total = (int) $wpdb->get_var(
             $wpdb->prepare(
-                'SELECT COUNT(*) FROM %i WHERE status IN (%s, %s, %s, %s, %s)',
+                'SELECT COUNT(*) FROM %i WHERE status IN (%s, %s, %s, %s, %s, %s)',
                 $table_name,
+                'requested',
                 'pending',
                 'preparing',
                 'queued',
@@ -716,17 +758,19 @@ class LATWAITT_Queue {
         // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery
         $translations = $wpdb->get_results(
             $wpdb->prepare(
-                "SELECT * FROM %i WHERE status IN (%s, %s, %s, %s, %s)
+                "SELECT * FROM %i WHERE status IN (%s, %s, %s, %s, %s, %s)
                  ORDER BY CASE status
                      WHEN 'in_progress' THEN 1
                      WHEN 'cloud'       THEN 1
                      WHEN 'queued'      THEN 2
                      WHEN 'preparing'   THEN 3
                      WHEN 'pending'     THEN 4
-                     ELSE 5 END ASC,
+                     WHEN 'requested'   THEN 5
+                     ELSE 6 END ASC,
                  created_at ASC
                  LIMIT %d OFFSET %d",
                 $table_name,
+                'requested',
                 'pending',
                 'preparing',
                 'queued',

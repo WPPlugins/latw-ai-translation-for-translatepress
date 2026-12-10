@@ -130,29 +130,14 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
 
     <div class="latwaitt-translations-panel">
 
-        <?php
-        // The filters, as hidden fields, for the two small forms below that
-        // keep them while the page size or the search changes.
-        // status_filter is always emitted — even when '' ("All") — because
-        // omitting it falls back to the screen's default ('untranslated_any').
-        $latwaitt_hidden_filters = array(
-            'string_type'   => $latwaitt_string_type,
-            'status_filter' => $latwaitt_status_filter,
-        );
-        if ($latwaitt_domain !== '')          $latwaitt_hidden_filters['domain']     = $latwaitt_domain;
-        if ($latwaitt_language !== '')        $latwaitt_hidden_filters['language']   = $latwaitt_language;
-        if ($latwaitt_placement !== '')       $latwaitt_hidden_filters['placement']  = $latwaitt_placement;
-        if (!empty($latwaitt_show_noise))     $latwaitt_hidden_filters['show_noise'] = '1';
-        ?>
-
         <!-- Filter Bar -->
         <div class="latwaitt-filter-bar" data-tab="string-translations">
             <form method="get" id="latwaitt-filter-form">
                 <input type="hidden" name="page" value="latwaitt-string-translations">
                 <input type="hidden" name="string_type" value="<?php echo esc_attr($latwaitt_string_type); ?>">
-                <?php if ($latwaitt_search !== ''): ?>
-                <input type="hidden" name="s" value="<?php echo esc_attr($latwaitt_search); ?>">
-                <?php endif; ?>
+
+                <label class="screen-reader-text" for="string-search-input"><?php esc_html_e('Search', 'latw-ai-translation-for-translatepress'); ?></label>
+                <input type="search" class="latwaitt-filter-search" id="string-search-input" name="s" value="<?php echo esc_attr($latwaitt_search); ?>" placeholder="<?php esc_attr_e('Search strings…', 'latw-ai-translation-for-translatepress'); ?>">
 
                 <?php if ($latwaitt_is_gettext): ?>
                 <label class="latwaitt-filter-label" for="latwaitt-filter-domain"><?php esc_html_e('Domain:', 'latw-ai-translation-for-translatepress'); ?>
@@ -225,48 +210,19 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
             </form>
         </div>
 
-        <!-- Top tablenav -->
+        <!-- Bulk actions and pagination -->
         <div class="tablenav top">
-            <div class="alignleft actions bulkactions">
-                <?php
-                // Sent as force_full + again_scope, as from the Pages screen's
-                // Translate Again modal. The handler treats anything but 'all'
-                // as 'machine', so hand corrections are replaced only when
-                // this says so; a language-file translation of a theme or
-                // plugin string only with 'all' too.
-                ?>
-                <label class="screen-reader-text" for="latwaitt-strings-mode"><?php esc_html_e('What to translate', 'latw-ai-translation-for-translatepress'); ?></label>
-                <select id="latwaitt-strings-mode">
-                    <option value=""><?php esc_html_e('Missing translations only', 'latw-ai-translation-for-translatepress'); ?></option>
-                    <option value="machine"><?php esc_html_e('Translate again: machine translations only', 'latw-ai-translation-for-translatepress'); ?></option>
-                    <?php // Disabled until LATW has read its earlier translations; LATWAITT_Ajax_Handler refuses it until then too. ?>
-                    <option value="keep_latw" <?php disabled(!LATWAITT_String_Registry::is_ready()); ?>><?php esc_html_e('Translate again: machine translations, except those made with LATW', 'latw-ai-translation-for-translatepress'); ?></option>
-                    <option value="all"><?php esc_html_e('Translate again: everything, from scratch', 'latw-ai-translation-for-translatepress'); ?></option>
-                </select>
-                <button type="button" class="button button-primary" id="latwaitt-translate-strings-btn">
-                    <?php esc_html_e('Translate Selected', 'latw-ai-translation-for-translatepress'); ?>
-                </button>
-                <span id="latwaitt-strings-status" class="latwaitt-inline-status"></span>
-            </div>
-
-                        <!-- Search -->
-            <form method="get" class="search-box">
-                <input type="hidden" name="page" value="latwaitt-string-translations">
-                <input type="hidden" name="per_page" value="<?php echo esc_attr($latwaitt_per_page); ?>">
-                <?php foreach ($latwaitt_hidden_filters as $latwaitt_hf_name => $latwaitt_hf_value): ?>
-                <input type="hidden" name="<?php echo esc_attr($latwaitt_hf_name); ?>" value="<?php echo esc_attr($latwaitt_hf_value); ?>">
-                <?php endforeach; ?>
-                <label class="screen-reader-text" for="string-search-input"><?php esc_html_e('Search', 'latw-ai-translation-for-translatepress'); ?></label>
-                <input type="search" id="string-search-input" name="s" value="<?php echo esc_attr($latwaitt_search); ?>" placeholder="<?php esc_attr_e('Search strings…', 'latw-ai-translation-for-translatepress'); ?>">
-                <input type="submit" class="button" value="<?php esc_attr_e('Search', 'latw-ai-translation-for-translatepress'); ?>">
-                <?php if ($latwaitt_search !== ''): ?>
-                    <a href="<?php echo esc_url(remove_query_arg('s', $latwaitt_pag_base)); ?>" class="button"><?php esc_html_e('Clear', 'latw-ai-translation-for-translatepress'); ?></a>
-                <?php endif; ?>
-            </form>
+            <?php LATWAITT_Admin::render_bulk_actions('strings', $latwaitt_string_type, 'latwaitt-strings-status'); ?>
 
             <?php $latwaitt_render_pagination(); ?>
             <br class="clear">
         </div>
+
+        <?php
+        // No "Partly translated": a single string is translated or not.
+        $latwaitt_legend_partial = false;
+        include LATWAITT_PLUGIN_DIR . 'admin/views/partials/lang-legend.php';
+        ?>
 
         <?php if (empty($latwaitt_strings_data['items'])): ?>
             <div class="notice notice-info"><p><?php esc_html_e('No strings match your filters.', 'latw-ai-translation-for-translatepress'); ?></p></div>
@@ -338,7 +294,8 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                             <input type="checkbox" class="latwaitt-string-cb" value="<?php echo esc_attr($latwaitt_sid); ?>" data-source-lang="<?php echo esc_attr($latwaitt_str['language']); ?>">
                         </th>
                         <td class="title column-title column-primary" data-colname="<?php esc_attr_e('String', 'latw-ai-translation-for-translatepress'); ?>">
-                            <strong><?php echo esc_html(mb_strimwidth((string) $latwaitt_str['value'], 0, 180, '…')); ?></strong>
+                            <?php // Stored as it appears in the page's HTML ("&amp;"): decoded, then escaped, like the preview. ?>
+                            <strong><?php echo esc_html(mb_strimwidth(html_entity_decode((string) $latwaitt_str['value'], ENT_QUOTES | ENT_HTML5, 'UTF-8'), 0, 180, '…')); ?></strong>
                             <div class="row-actions">
                                 <?php if (!empty($latwaitt_str['image'])): ?>
                                 <span class="latwaitt-mono-meta"><?php
@@ -417,5 +374,12 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
         <?php endif; ?>
 
     </div>
+
+    <?php
+    $latwaitt_tm_title    = __('Translate selected strings', 'latw-ai-translation-for-translatepress');
+    $latwaitt_tm_memory   = 'latwaitt_mode_strings';
+    $latwaitt_tm_all_note = __('Translations you corrected by hand are replaced too and, for theme and plugin strings, so are translations from language files. There is no undo.', 'latw-ai-translation-for-translatepress');
+    include LATWAITT_PLUGIN_DIR . 'admin/views/partials/translate-modal.php';
+    ?>
 </div>
 

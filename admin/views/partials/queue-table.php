@@ -63,7 +63,9 @@ if (empty($latwaitt_queue_items)) {
                     ?>
                 </td>
                 <td>
-                    <?php if ($latwaitt_item['status'] === 'pending'): ?>
+                    <?php if ($latwaitt_item['status'] === 'requested'): ?>
+                        <span class="latwaitt-status latwaitt-status-waiting"><?php esc_html_e('Waiting to be prepared', 'latw-ai-translation-for-translatepress'); ?></span>
+                    <?php elseif ($latwaitt_item['status'] === 'pending'): ?>
                         <span class="latwaitt-status latwaitt-status-waiting"><?php esc_html_e('Waiting...', 'latw-ai-translation-for-translatepress'); ?></span>
                     <?php elseif ($latwaitt_item['status'] === 'preparing'): ?>
                         <span class="latwaitt-status latwaitt-status-waiting"><?php esc_html_e('Preparing...', 'latw-ai-translation-for-translatepress'); ?></span>
@@ -79,7 +81,7 @@ if (empty($latwaitt_queue_items)) {
                 </td>
                 <td><?php echo esc_html(wp_date('Y-m-d H:i:s', $latwaitt_item['scheduled'])); ?></td>
                 <td>
-                    <?php if (in_array($latwaitt_item['status'], array('pending', 'preparing', 'queued', 'in_progress', 'cloud'), true)): ?>
+                    <?php if (in_array($latwaitt_item['status'], array('requested', 'pending', 'preparing', 'queued', 'in_progress', 'cloud'), true)): ?>
                         <button class="button button-small latwaitt-cancel-translation"
                                 data-translation-id="<?php echo esc_attr($latwaitt_item['translation_id']); ?>"
                                 data-cloud="<?php echo $latwaitt_item['status'] === 'cloud' ? '1' : '0'; ?>">

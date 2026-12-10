@@ -377,6 +377,192 @@ class LATWAITT_TRP_Service {
         return self::valid_table_name($table) ? $table : '';
     }
 
+    /* ------------------------------------------------------------------
+     * TranslatePress SEO Pack: URL slugs
+     * ------------------------------------------------------------------ */
+
+    /**
+     * SEO Pack's slug storage object, or null.
+     *
+     * Null when TranslatePress is inactive or SEO Pack does not have the
+     * class (the legacy SEO Pack keeps slugs elsewhere and has no such API).
+     * The only place that names TRP_Slug_Query. Slug translations are written
+     * through insert_slugs() and update_slugs() of this object and nowhere
+     * else; reading them may use its table names.
+     *
+     * @return object|null A TRP_Slug_Query.
+     */
+    public static function slug_query() {
+        static $instance = null;
+
+        if (!self::is_trp_active() || !class_exists('TRP_Slug_Query')) {
+            return null;
+        }
+
+        if ($instance === null) {
+            try {
+                $instance = new TRP_Slug_Query();
+            } catch (\Throwable $e) {
+                self::log('could not create the slug storage', array('error' => $e->getMessage()), 'warning');
+                return null;
+            }
+        }
+
+        foreach (array('insert_slugs', 'update_slugs', 'get_original_table_name', 'get_translation_table_name') as $method) {
+            if (!method_exists($instance, $method)) {
+                return null;
+            }
+        }
+
+        return $instance;
+    }
+
+    /**
+     * Slug storage's current translation of each original slug in one
+     * language, as SEO Pack stores them: lowercase and URL-encoded.
+     *
+     * @param string[] $originals Original slugs (post_name / term slug).
+     * @param string   $lang
+     * @return array<string,array{id:int,translated:string,status:int}> Keyed by the
+     *         stored form of the original slug. An original with no row, or whose
+     *         row is missing, is absent; a row with an empty translation is present
+     *         with 'translated' => ''.
+     */
+    public static function get_slug_translations(array $originals, $lang) {
+        global $wpdb;
+
+        $slugs = self::slug_query();
+        if (!$slugs || (string) $lang === '') {
+            return array();
+        }
+
+        $originals = array_values(array_unique(array_filter(array_map(array(__CLASS__, 'normalize_slug'), $originals), 'strlen')));
+        if (empty($originals)) {
+            return array();
+        }
+
+        $original_table    = $slugs->get_original_table_name();
+        $translation_table = $slugs->get_translation_table_name();
+
+        if (!self::valid_table_name($original_table) || !self::valid_table_name($translation_table)) {
+            return array();
+        }
+
+        $out = array();
+
+        foreach (array_chunk($originals, 200) as $chunk) {
+            $in = implode(', ', array_fill(0, count($chunk), '%s'));
+
+            // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- SEO Pack's tables, read fresh right before a write; placeholders only
+            $rows = $wpdb->get_results($wpdb->prepare(
+                "SELECT o.original, t.id, t.translated, t.status
+                 FROM %i o
+                 INNER JOIN %i t ON t.original_id = o.id AND t.language = %s
+                 WHERE o.original IN ({$in})",
+                array_merge(array($original_table, $translation_table, (string) $lang), $chunk)
+            ), ARRAY_A);
+
+            foreach ((array) $rows as $row) {
+                $out[(string) $row['original']] = array(
+                    'id'         => (int) $row['id'],
+                    'translated' => (string) $row['translated'],
+                    'status'     => (int) $row['status'],
+                );
+            }
+        }
+
+        return $out;
+    }
+
+    /**
+     * A slug the way SEO Pack stores it: decoded, then URL-encoded, lowercase.
+     *
+     * @param string $slug
+     * @return string
+     */
+    public static function normalize_slug($slug) {
+        return strtolower(urlencode(urldecode(trim((string) $slug, "/\\ \t\n\r"))));
+    }
+
+    /**
+     * The current dictionary translation of a short text (a post title, a term
+     * name) in one language.
+     *
+     * Only a finished translation counts — a machine one or one made by hand,
+     * not an empty row and not a language-file row. A hand correction wins.
+     * TranslatePress keeps its originals as the page rendered them, so the
+     * caller passes every spelling the text may be stored under.
+     *
+     * @param string[] $candidates Spellings of the original text.
+     * @param string   $target_lang
+     * @return array{translated:string,status:int}|null
+     */
+    public static function get_dictionary_translation(array $candidates, $target_lang) {
+        global $wpdb;
+
+        $query = self::query();
+        $table = self::dictionary_table($target_lang);
+
+        $candidates = array_values(array_unique(array_filter(array_map('strval', $candidates), function ($text) {
+            return trim($text) !== '';
+        })));
+
+        if (!$query || empty($candidates) || $table === '' || !self::table_exists($table)) {
+            return null;
+        }
+
+        $machine = (int) $query->get_constant_machine_translated();
+        $human   = (int) $query->get_constant_human_reviewed();
+        $in      = implode(', ', array_fill(0, count($candidates), 'BINARY %s'));
+
+        // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- TranslatePress table; placeholders only
+        $row = $wpdb->get_row($wpdb->prepare(
+            "SELECT translated, status
+             FROM %i
+             WHERE original IN ({$in})
+               AND status IN (%d, %d)
+               AND translated <> ''
+               AND block_type <> %d
+             ORDER BY (status = %d) DESC, id ASC
+             LIMIT 1",
+            array_merge(array($table), $candidates, array($machine, $human, self::block_type_deprecated(), $human))
+        ), ARRAY_A);
+
+        if (!is_array($row)) {
+            return null;
+        }
+
+        return array(
+            'translated' => (string) $row['translated'],
+            'status'     => (int) $row['status'],
+        );
+    }
+
+    /**
+     * A URL in one language, through TranslatePress's URL converter, or ''.
+     *
+     * @param string $url
+     * @param string $lang
+     * @return string
+     */
+    public static function url_for_language($url, $lang) {
+        $trp = self::trp();
+        if (!$trp || (string) $url === '') {
+            return '';
+        }
+
+        try {
+            $converter = $trp->get_component('url_converter');
+            if (is_object($converter) && method_exists($converter, 'get_url_for_language')) {
+                return (string) $converter->get_url_for_language((string) $lang, (string) $url);
+            }
+        } catch (\Throwable $e) {
+            return '';
+        }
+
+        return '';
+    }
+
     /**
      * Gettext table for one language, or '' when unknown.
      *
@@ -1526,6 +1712,9 @@ class LATWAITT_TRP_Service {
                 'again'       => $again_mode,
             ));
 
+            // The title is translated, the URL slug may still be missing.
+            LATWAITT_Slug_Strings::sync_post($post_id, $target_lang);
+
             return array();
         }
 
@@ -1691,6 +1880,9 @@ class LATWAITT_TRP_Service {
                 'target_lang' => $target_lang,
                 'again'       => $again_mode,
             ));
+
+            // The name is translated, the URL slug may still be missing.
+            LATWAITT_Slug_Strings::sync_term($term_id, $target_lang);
 
             return array();
         }

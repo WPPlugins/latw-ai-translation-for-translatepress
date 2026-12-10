@@ -203,22 +203,7 @@ class LATWAITT_Image_Strings {
         $texts = array();
 
         foreach ($attachment_ids as $attachment_id) {
-            $attachment = get_post((int) $attachment_id);
-            if (!$attachment instanceof WP_Post) {
-                continue;
-            }
-
-            $title = trim((string) $attachment->post_title);
-
-            $candidates = array(
-                (string) get_post_meta($attachment->ID, self::ALT_META, true),
-                (string) $attachment->post_excerpt,
-                (string) $attachment->post_content,
-                self::is_file_name($title) ? '' : $title,
-            );
-
-            foreach ($candidates as $text) {
-                $text = trim($text);
+            foreach (self::fields_for_attachment($attachment_id) as $text) {
                 if ($text !== '') {
                     $texts[$text] = true;
                 }
@@ -226,6 +211,37 @@ class LATWAITT_Image_Strings {
         }
 
         return array_keys($texts);
+    }
+
+    /**
+     * One image's texts by field, trimmed: 'alt', 'caption', 'description'
+     * and 'title', in the order texts_for_attachments() reads them. A field
+     * with nothing in it is ''. A title that is only a file name is '' too,
+     * unless $keep_file_name asks for it as it is (the Media screen shows it
+     * as "not translated" rather than hiding it).
+     *
+     * Reads through the post and meta caches: a caller that lists many images
+     * primes them once (LATWAITT_Media_Translation::prime()) and this adds no
+     * query per image.
+     *
+     * @param int  $attachment_id
+     * @param bool $keep_file_name
+     * @return array<string,string>
+     */
+    public static function fields_for_attachment($attachment_id, $keep_file_name = false) {
+        $attachment = get_post((int) $attachment_id);
+        if (!$attachment instanceof WP_Post) {
+            return array();
+        }
+
+        $title = trim((string) $attachment->post_title);
+
+        return array(
+            'alt'         => trim((string) get_post_meta($attachment->ID, self::ALT_META, true)),
+            'caption'     => trim((string) $attachment->post_excerpt),
+            'description' => trim((string) $attachment->post_content),
+            'title'       => (!$keep_file_name && self::is_file_name($title)) ? '' : $title,
+        );
     }
 
     /**
@@ -344,6 +360,65 @@ class LATWAITT_Image_Strings {
                         WHERE ap.post_type = 'attachment' AND ap.post_title <> ''
                           AND (ap.post_title REGEXP '[[:space:]]' OR ap.post_title NOT REGEXP '[-0-9_]')
                 ) img_t ON img_o.original = img_t.txt AND BINARY img_o.original = BINARY img_t.txt";
+
+        return array(
+            'sql'    => $sql,
+            'params' => array($table, self::ALT_META),
+        );
+    }
+
+    /**
+     * SQL selecting (attachment id, original id) for every text of a Media
+     * Library image that TranslatePress has collected: the Media screen's
+     * status filter and counts are built on it.
+     *
+     * The same matching as self::originals_sql() — texts converted to the
+     * originals column's collation to use the index, then an exact BINARY
+     * match — and the same file-name rule as self::is_file_name(); a change
+     * to one has to be made in the other. Blank texts never match.
+     *
+     * @return array{sql:string,params:array}|null null when TranslatePress's
+     *         originals table is not there.
+     */
+    public static function attachment_originals_sql() {
+        global $wpdb;
+
+        $query = LATWAITT_TRP_Service::query();
+        if (!$query) {
+            return null;
+        }
+
+        $table = $query->get_table_name_for_original_strings();
+        if (!LATWAITT_TRP_Service::valid_table_name($table) || !LATWAITT_TRP_Service::table_exists($table)) {
+            return null;
+        }
+
+        list($charset, $collation) = self::original_collation($table);
+
+        $as_original = function ($column) use ($charset, $collation) {
+            return $collation !== ''
+                ? "CONVERT(TRIM({$column}) USING {$charset}) COLLATE {$collation}"
+                : "TRIM({$column})";
+        };
+
+        $alt     = $as_original('pm.meta_value');
+        $caption = $as_original('ap.post_excerpt');
+        $desc    = $as_original('ap.post_content');
+        $title   = $as_original('ap.post_title');
+
+        $sql = "SELECT DISTINCT img_t.aid AS aid, img_o.id AS oid FROM %i img_o INNER JOIN (
+                    SELECT pm.post_id AS aid, {$alt} AS txt FROM {$wpdb->postmeta} pm
+                        INNER JOIN {$wpdb->posts} ap ON ap.ID = pm.post_id AND ap.post_type = 'attachment'
+                        WHERE pm.meta_key = %s AND pm.meta_value <> ''
+                    UNION SELECT ap.ID, {$caption} FROM {$wpdb->posts} ap
+                        WHERE ap.post_type = 'attachment' AND ap.post_excerpt <> ''
+                    UNION SELECT ap.ID, {$desc} FROM {$wpdb->posts} ap
+                        WHERE ap.post_type = 'attachment' AND ap.post_content <> ''
+                    UNION SELECT ap.ID, {$title} FROM {$wpdb->posts} ap
+                        WHERE ap.post_type = 'attachment' AND ap.post_title <> ''
+                          AND (ap.post_title REGEXP '[[:space:]]' OR ap.post_title NOT REGEXP '[-0-9_]')
+                ) img_t ON img_o.original = img_t.txt AND BINARY img_o.original = BINARY img_t.txt
+                    AND img_t.txt <> ''";
 
         return array(
             'sql'    => $sql,

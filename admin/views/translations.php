@@ -122,22 +122,11 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
         <div class="latwaitt-translations-panel">
 
             <?php
-            // The filters, as hidden fields, for the two small forms below that
-            // keep them while the page size or the search changes.
-            $latwaitt_hidden_filters = array();
-            if ($latwaitt_filter_status !== '') $latwaitt_hidden_filters['filter_status'] = $latwaitt_filter_status;
-            if ($latwaitt_filter_author > 0)    $latwaitt_hidden_filters['filter_author'] = $latwaitt_filter_author;
-            if ($latwaitt_filter_cat > 0)       $latwaitt_hidden_filters['filter_cat']    = $latwaitt_filter_cat;
-            if ($latwaitt_filter_tag > 0)       $latwaitt_hidden_filters['filter_tag']    = $latwaitt_filter_tag;
-
-            $latwaitt_clear_args = array('page' => 'latwaitt-translations', 'tab' => $latwaitt_current_tab, 'per_page' => $latwaitt_per_page);
-            if ($latwaitt_search_query !== '') $latwaitt_clear_args['s'] = $latwaitt_search_query;
-            $latwaitt_clear_filters_url = add_query_arg($latwaitt_clear_args, admin_url('admin.php'));
-
-            $latwaitt_clear_search_url = add_query_arg(array_merge(
+            // Clear Filters drops the search too: both live in the one form.
+            $latwaitt_clear_filters_url = add_query_arg(
                 array('page' => 'latwaitt-translations', 'tab' => $latwaitt_current_tab, 'per_page' => $latwaitt_per_page),
-                $latwaitt_hidden_filters
-            ), admin_url('admin.php'));
+                admin_url('admin.php')
+            );
             ?>
 
             <!-- Filter Bar -->
@@ -145,9 +134,9 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                 <form method="get" id="latwaitt-filter-form">
                     <input type="hidden" name="page" value="latwaitt-translations">
                     <input type="hidden" name="tab" value="<?php echo esc_attr($latwaitt_current_tab); ?>">
-                    <?php if ($latwaitt_search_query !== ''): ?>
-                    <input type="hidden" name="s" value="<?php echo esc_attr($latwaitt_search_query); ?>">
-                    <?php endif; ?>
+
+                    <label class="screen-reader-text" for="latwaitt-post-search"><?php esc_html_e('Search', 'latw-ai-translation-for-translatepress'); ?></label>
+                    <input type="search" class="latwaitt-filter-search" id="latwaitt-post-search" name="s" value="<?php echo esc_attr($latwaitt_search_query); ?>" placeholder="<?php esc_attr_e('Search by title…', 'latw-ai-translation-for-translatepress'); ?>">
 
                     <label class="latwaitt-filter-label" for="latwaitt-filter-status"><?php esc_html_e('Status:', 'latw-ai-translation-for-translatepress'); ?>
                         <select name="filter_status" id="latwaitt-filter-status">
@@ -198,7 +187,7 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
 
                     <input type="submit" class="button" value="<?php esc_attr_e('Filter', 'latw-ai-translation-for-translatepress'); ?>">
 
-                    <?php if ($latwaitt_has_filters): ?>
+                    <?php if ($latwaitt_has_filters || $latwaitt_search_query !== ''): ?>
                     <a href="<?php echo esc_url($latwaitt_clear_filters_url); ?>" class="button latwaitt-clear-filters">
                         <?php esc_html_e('Clear Filters', 'latw-ai-translation-for-translatepress'); ?>
                     </a>
@@ -206,16 +195,17 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                 </form>
             </div>
 
-            <!-- Search Box and Actions -->
+            <!-- Bulk actions and pagination -->
             <div class="tablenav top">
                 <?php
                 /**
-                 * Buttons that act on the table as a whole.
+                 * Buttons that act on the table as a whole, printed after
+                 * the bulk actions (LATWAITT_Admin::render_bulk_actions()).
                  *
                  * Empty here: this plugin starts a translation from a
-                 * row's own Actions column, so it has nothing to put
-                 * beside the search box. The add-on's Translate
-                 * Selected lives here.
+                 * row's own Actions column. Since 1.4.0 the add-on adds its
+                 * bulk actions through the latwaitt_bulk_actions filter
+                 * instead; this action stays for older add-on versions.
                  *
                  * @param string $post_type The tab being listed.
                  */
@@ -223,41 +213,13 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                 do_action('latwaitt_translations_table_actions', $latwaitt_current_tab);
                 $latwaitt_table_actions = trim((string) ob_get_clean());
                 ?>
-                <?php if ($latwaitt_table_actions !== ''): ?>
-                <div class="alignleft actions bulkactions">
-                    <?php
-                    // Printed by an add-on's own callback, which escapes it.
-                    echo $latwaitt_table_actions; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
-                    ?>
-                </div>
-                <?php endif; ?>
-
-                                <!-- What the icons next to each language mean -->
-                <ul class="latwaitt-lang-legend">
-                    <li><span class="latwaitt-lang-state is-missing" aria-hidden="true"></span><?php esc_html_e('Not translated yet', 'latw-ai-translation-for-translatepress'); ?></li>
-                    <li><span class="latwaitt-lang-state is-outdated" aria-hidden="true"></span><?php esc_html_e('Partly translated — new text has appeared since', 'latw-ai-translation-for-translatepress'); ?></li>
-                    <li><span class="latwaitt-lang-state is-current" aria-hidden="true"></span><?php esc_html_e('Fully translated — nothing left to send', 'latw-ai-translation-for-translatepress'); ?></li>
-                </ul>
-
-                <!-- Search Form -->
-                <form method="get" class="search-box">
-                    <input type="hidden" name="page" value="latwaitt-translations">
-                    <input type="hidden" name="tab" value="<?php echo esc_attr($latwaitt_current_tab); ?>">
-                    <input type="hidden" name="per_page" value="<?php echo esc_attr($latwaitt_per_page); ?>">
-                    <?php foreach ($latwaitt_hidden_filters as $latwaitt_hf_name => $latwaitt_hf_value): ?>
-                    <input type="hidden" name="<?php echo esc_attr($latwaitt_hf_name); ?>" value="<?php echo esc_attr($latwaitt_hf_value); ?>">
-                    <?php endforeach; ?>
-                    <label class="screen-reader-text" for="latwaitt-post-search"><?php esc_html_e('Search', 'latw-ai-translation-for-translatepress'); ?></label>
-                    <input type="search" id="latwaitt-post-search" name="s" value="<?php echo esc_attr($latwaitt_search_query); ?>" placeholder="<?php esc_attr_e('Search by title…', 'latw-ai-translation-for-translatepress'); ?>">
-                    <input type="submit" class="button" value="<?php esc_attr_e('Search', 'latw-ai-translation-for-translatepress'); ?>">
-                    <?php if ($latwaitt_search_query !== ''): ?>
-                        <a href="<?php echo esc_url($latwaitt_clear_search_url); ?>" class="button"><?php esc_html_e('Clear', 'latw-ai-translation-for-translatepress'); ?></a>
-                    <?php endif; ?>
-                </form>
+                <?php LATWAITT_Admin::render_bulk_actions('pages', $latwaitt_current_tab, '', $latwaitt_table_actions); ?>
 
                 <?php $latwaitt_render_pagination(); ?>
                 <br class="clear">
             </div>
+
+            <?php include LATWAITT_PLUGIN_DIR . 'admin/views/partials/lang-legend.php'; ?>
 
             <!-- Posts Table -->
             <table class="wp-list-table widefat fixed striped posts">
@@ -365,7 +327,7 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                             ?>
                         </td>
                         <td class="date column-date" data-colname="<?php esc_attr_e('Last Modified', 'latw-ai-translation-for-translatepress'); ?>">
-                            <?php echo esc_html(wp_date('Y-m-d H:i', strtotime($latwaitt_post['modified']))); ?>
+                            <?php echo esc_html(mysql2date('Y-m-d H:i', $latwaitt_post['modified'])); ?>
                         </td>
                         <td class="actions column-actions" data-colname="<?php esc_attr_e('Actions', 'latw-ai-translation-for-translatepress'); ?>">
                             <button type="button" class="button button-primary latwaitt-translate-single" data-post-id="<?php echo esc_attr($latwaitt_post['id']); ?>"
@@ -400,6 +362,14 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
     ));
     ?>
 </div>
+
+<?php
+// The bulk translate window. Used only when an add-on adds Translate to the
+// bulk actions (latwaitt_bulk_actions); this plugin translates from the rows.
+$latwaitt_tm_title  = __('Translate selected pages', 'latw-ai-translation-for-translatepress');
+$latwaitt_tm_memory = 'latwaitt_mode_pages';
+include LATWAITT_PLUGIN_DIR . 'admin/views/partials/translate-modal.php';
+?>
 
 <!-- Translate Again Modal -->
 <div id="latwaitt-translate-again-modal" class="latwaitt-modal" style="display: none;">

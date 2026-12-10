@@ -197,7 +197,15 @@ $latwaitt_last_url  = add_query_arg(array_merge($latwaitt_base_args, array('page
                         —
                     <?php endif; ?>
                 </td>
-                <td><?php echo esc_html($latwaitt_row['created_at'] ?? '—'); ?></td>
+                <td>
+                    <?php
+                    // Stored in UTC; shown in the site's time zone and format.
+                    $latwaitt_created = isset($latwaitt_row['created_at']) ? (string) $latwaitt_row['created_at'] : '';
+                    echo ($latwaitt_created === '' || strpos($latwaitt_created, '0000-00-00') === 0)
+                        ? '—'
+                        : esc_html(get_date_from_gmt($latwaitt_created, get_option('date_format') . ' ' . get_option('time_format')));
+                    ?>
+                </td>
                 <td>
                     <?php if (!empty($latwaitt_row['request_data'])): ?>
                         <?php // The textarea's value is entity-decoded by the browser, so admin.js reads back the exact JSON. ?>
