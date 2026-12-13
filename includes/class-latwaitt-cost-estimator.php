@@ -12,52 +12,16 @@ if (!defined('ABSPATH')) {
 class LATWAITT_Cost_Estimator {
 
     /**
-     * Prices per 1K tokens, for every model the plugin knows about.
-     *
-     * Deliberately wider than the free model catalogue: a site that used a
-     * Pro model must still cost its history correctly after the add-on is
-     * switched off.
+     * Prices per 1K tokens of the models this plugin offers, and of the
+     * retired ids that migrate to them. The Pro add-on prices the models it
+     * sells (and their retired ids) itself through `latwaitt_model_pricing`.
      */
     const PRICING = array(
         'gpt-6-luna' => array(
             'input' => 0.0001,
             'output' => 0.0005,
         ),
-        // OpenAI models the Pro add-on offers. Priced here as well, so their
-        // history keeps its cost when the add-on is deactivated.
-        'gpt-6.2-astra' => array(
-            'input' => 0.008,
-            'output' => 0.04,
-        ),
-        'gpt-6.2-sol' => array(
-            'input' => 0.002,
-            'output' => 0.01,
-        ),
-        'gpt-6.1-terra' => array(
-            'input' => 0.001,
-            'output' => 0.005,
-        ),
         // Legacy: no longer selectable, kept so past translations in History stay priced correctly
-        'gpt-6.1-sol' => array(
-            'input' => 0.002,
-            'output' => 0.01,
-        ),
-        'gpt-6-sol' => array(
-            'input' => 0.002,
-            'output' => 0.01,
-        ),
-        'gpt-6-astra' => array(
-            'input' => 0.01,
-            'output' => 0.05,
-        ),
-        'gpt-5.5' => array(
-            'input' => 0.005,
-            'output' => 0.03,
-        ),
-        'gpt-5.4-mini' => array(
-            'input' => 0.00075,
-            'output' => 0.0045,
-        ),
         'gpt-5.4-nano' => array(
             'input' => 0.0002,
             'output' => 0.00125,

@@ -689,9 +689,18 @@ abstract class LATWAITT_LLM_Provider {
 
         // The core ships no glossary; the Pro add-on fills this in through the
         // filter and the placeholder resolves to an empty string when nothing
-        // is listening.
+        // is listening. The fourth argument is what this batch translates, so
+        // an add-on can send only the entries the text uses. It is the
+        // source text only: the REFERENCE section of a delta-context job is
+        // never part of it, and nothing here counts it as a reason to send a
+        // term.
         if (strpos($instruction, '{{glossary}}') !== false) {
-            $glossary_text = (string) apply_filters('latwaitt_prompt_glossary', '', $source_lang, $target_lang);
+            $glossary_context = array(
+                'content'        => $content,
+                'scope'          => $this->payload_scope,
+                'source_context' => $this->source_context,
+            );
+            $glossary_text = (string) apply_filters('latwaitt_prompt_glossary', '', $source_lang, $target_lang, $glossary_context);
             $instruction   = str_replace('{{glossary}}', $glossary_text, $instruction);
         }
 

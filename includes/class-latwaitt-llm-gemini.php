@@ -103,8 +103,8 @@ class LATWAITT_LLM_Gemini extends LATWAITT_LLM_Provider {
             // one level down in `thinking_config`. The flat `thinking_level`
             // spelling belongs to a different API and is rejected here. The
             // plugin's low/medium/high scale is a subset of what every offered
-            // model takes (Gemini 3.8 Flash accepts only low, medium and high;
-            // `minimal` is an API error), and get_effort() never returns
+            // model takes (some accept only low, medium and high; `minimal`
+            // is an API error), and get_effort() never returns
             // anything else, so the value passes straight through.
             'thinking_config'    => array(
                 'thinking_level' => $this->get_effort(),

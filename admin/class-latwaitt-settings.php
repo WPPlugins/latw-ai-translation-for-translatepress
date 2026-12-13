@@ -66,31 +66,22 @@ class LATWAITT_Settings {
     /**
      * Retired model id => the newest model of the same family.
      *
-     * One place for the whole plugin family. Every model type offers only its
-     * newest model, so an id that left a catalogue is not "unknown" — it has a
-     * successor, and a site that had it saved must land on that successor, not
-     * on the engine's default (the cheapest model). The Pro add-on adds its
-     * own part through the `latwaitt_model_migrations` filter.
+     * Every model type offers only its newest model, so an id that left a
+     * catalogue is not "unknown" — it has a successor, and a site that had it
+     * saved must land on that successor, not on the engine's default. This map
+     * covers the models this plugin offers itself; an extension that offers
+     * more migrates those itself and may add its entries through the
+     * `latwaitt_model_migrations` filter, so they are also resolved on read.
      *
-     * A key ending in `*` matches by prefix (`claude-opus-4*`).
+     * A key ending in `*` matches by prefix.
      *
      * @return array<string,string>
      */
     public static function get_model_migrations() {
         $migrations = array(
             'gpt-5.6-luna' => 'gpt-6-luna',
-            // The whole GPT-5.x line moved to GPT-6: nano to Luna, mini to
-            // Terra, the rest to Sol. Terra and Sol are Pro models; on a
-            // free-only site the catalogue check falls back to Luna.
             'gpt-5-nano'   => 'gpt-6-luna',
             'gpt-5.4-nano' => 'gpt-6-luna',
-            'gpt-5-mini'   => 'gpt-6.1-terra',
-            'gpt-5.4-mini' => 'gpt-6.1-terra',
-            'gpt-5'        => 'gpt-6.2-sol',
-            'gpt-5.1'      => 'gpt-6.2-sol',
-            'gpt-5.2'      => 'gpt-6.2-sol',
-            'gpt-5.4'      => 'gpt-6.2-sol',
-            'gpt-5.5'      => 'gpt-6.2-sol',
         );
 
         /**
@@ -163,8 +154,7 @@ class LATWAITT_Settings {
 
     /**
      * Upgrades every saved model choice of the core, once a retired id is
-     * found. Cheap and idempotent, so it runs on every request after the
-     * add-on has attached its part of the map (init @31).
+     * found. Cheap and idempotent, so it runs on every request (init @31).
      */
     public static function migrate_stored_models() {
         self::migrate_model_option('latwaitt_openai_model');

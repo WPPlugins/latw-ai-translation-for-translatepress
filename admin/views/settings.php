@@ -271,9 +271,9 @@ if (!isset($latwaitt_tabs[$latwaitt_current_tab])) {
                                 echo wp_kses_post($latwaitt_freemium->get_pro_feature_notice_html(
                                     __('The Pro version uses all the latest models, which will improve the quality and accuracy of your translations.', 'latw-ai-translation-for-translatepress'),
                                     array(
-                                        __('OpenAI — GPT-6.2 Astra, GPT-6.2 Sol and GPT-6.1 Terra.', 'latw-ai-translation-for-translatepress'),
-                                        __('Claude — Fable 5.2, Opus 5.5, Sonnet 5.5 and Haiku 5.5.', 'latw-ai-translation-for-translatepress'),
-                                        __('Gemini — 3.8 Flash.', 'latw-ai-translation-for-translatepress'),
+                                        __('OpenAI — the larger GPT models, up to the most capable one.', 'latw-ai-translation-for-translatepress'),
+                                        __('Claude — the current Claude models by Anthropic.', 'latw-ai-translation-for-translatepress'),
+                                        __('Gemini — the larger Gemini models.', 'latw-ai-translation-for-translatepress'),
                                         __('DeepL — dedicated translation engine with formality control.', 'latw-ai-translation-for-translatepress'),
                                         __('Any OpenAI-compatible endpoint — your own model on your own server, or OpenRouter and Groq.', 'latw-ai-translation-for-translatepress'),
                                     )
