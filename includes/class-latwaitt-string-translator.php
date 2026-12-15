@@ -642,6 +642,9 @@ class LATWAITT_String_Translator {
      *                                or '' for all.
      *   @type string[] $target_langs The site's target languages.
      *   @type int[]    $ids          Only these original ids; empty for all.
+     *   @type string   $orderby      'string' (the original text), 'domain'
+     *                                (gettext only) or '' (newest first).
+     *   @type string   $order        'asc' or 'desc'; only with $orderby.
      *   @type int      $page
      *   @type int      $per_page
      * }
@@ -680,8 +683,10 @@ class LATWAITT_String_Translator {
             return $empty;
         }
 
+        $order_sql = self::order_sql($args, $type);
+
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed fragments, values bound below
-        $list_sql = "SELECT * FROM ({$list['inner']}) x WHERE {$list['status_sql']} ORDER BY x.id DESC LIMIT %d OFFSET %d";
+        $list_sql = "SELECT * FROM ({$list['inner']}) x WHERE {$list['status_sql']} ORDER BY {$order_sql} LIMIT %d OFFSET %d";
 
         // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter -- fixed fragments above, values bound through prepare()
         $rows = (array) $wpdb->get_results($wpdb->prepare($list_sql, array_merge($list['params'], array($per_page, ($page - 1) * $per_page))), ARRAY_A);
@@ -783,6 +788,30 @@ class LATWAITT_String_Translator {
     }
 
     /**
+     * The ORDER BY of get_strings(), picked from a fixed list and never built
+     * from the request. The id keeps the order total, so a page never repeats
+     * or skips a row.
+     *
+     * @param array  $args From list_args().
+     * @param string $type self::TYPE_REGULAR or self::TYPE_GETTEXT.
+     * @return string
+     */
+    private static function order_sql(array $args, $type) {
+        $direction = strtolower((string) $args['order']) === 'asc' ? 'ASC' : 'DESC';
+
+        if ($args['orderby'] === 'string') {
+            return "x.original {$direction}, x.id {$direction}";
+        }
+
+        // Page strings have no domain to sort by.
+        if ($args['orderby'] === 'domain' && $type === self::TYPE_GETTEXT) {
+            return "x.domain {$direction}, x.id {$direction}";
+        }
+
+        return 'x.id DESC';
+    }
+
+    /**
      * get_strings() arguments with their defaults.
      *
      * @param array $args
@@ -800,6 +829,8 @@ class LATWAITT_String_Translator {
             'show_noise'   => false,
             'target_langs' => array(),
             'ids'          => array(), // Only these original ids, when not empty.
+            'orderby'      => '',
+            'order'        => 'desc',
             'page'         => 1,
             'per_page'     => 20,
         ));

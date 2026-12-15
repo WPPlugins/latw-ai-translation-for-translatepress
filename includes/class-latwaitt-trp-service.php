@@ -1172,6 +1172,17 @@ class LATWAITT_TRP_Service {
      *                                     without counting its strings — the
      *                                     Translate Again modal's "select all
      *                                     that match".
+     *     @type string $language          Only posts that still need this target
+     *                                     language (see $state); '' for any of
+     *                                     the target languages.
+     *     @type string $state             'missing' (nothing translated there
+     *                                     yet, or the page not read yet),
+     *                                     'outdated' (translated once, new text
+     *                                     since) or '' for either. Unlike the
+     *                                     filters above it keeps unread posts
+     *                                     in the list: they need translating.
+     *     @type string $orderby           'title', 'date' or '' (newest first).
+     *     @type string $order             'asc' or 'desc'; only with $orderby.
      * }
      * @param int      $paged
      * @param int      $per_page
@@ -1195,6 +1206,10 @@ class LATWAITT_TRP_Service {
             'has_translation'   => false,
             'include_unseen'    => false,
             'ids_only'          => false,
+            'language'          => '',
+            'state'             => '',
+            'orderby'           => '',
+            'order'             => 'desc',
         ));
 
         $paged    = max(1, (int) $paged);
@@ -1390,6 +1405,34 @@ class LATWAITT_TRP_Service {
             $where .= ' AND (' . implode(' OR ', $tests) . ')';
         }
 
+        // "Still needs a language": in the chosen language, or in any target
+        // language when none is chosen. An unread post needs every language,
+        // so it matches whatever the state; the state then says what kind of
+        // work is left on a post that has been read.
+        if ($filters['language'] !== '' || $filters['state'] !== '') {
+            $needs_langs = $filters['language'] !== '' ? array((string) $filters['language']) : $target_langs;
+            $needs_state = in_array($filters['state'], array('missing', 'outdated'), true) ? $filters['state'] : '';
+            $tests       = array();
+
+            foreach ($needs_langs as $lang) {
+                if (!in_array($lang, $target_langs, true)) {
+                    continue;
+                }
+
+                $test = self::needs_language_sql($lang, $needs_state, $meta_table, $query, $params);
+
+                if ($test !== '') {
+                    $tests[] = $test;
+                }
+            }
+
+            if (empty($tests)) {
+                return $empty;
+            }
+
+            $where .= ' AND (' . implode(' OR ', $tests) . ')';
+        }
+
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed fragments, values bound below
         $count_sql = "SELECT COUNT(*) {$from} {$where}";
 
@@ -1400,13 +1443,26 @@ class LATWAITT_TRP_Service {
             return $empty;
         }
 
-        // post_modified alone is not unique; the ID keeps the order total so
-        // LIMIT/OFFSET never repeats or skips a row between pages.
+        // The ORDER BY is picked from this list and never built from the
+        // request. Neither column is unique, so the ID keeps the order total
+        // and LIMIT/OFFSET never repeats or skips a row between pages.
+        $direction = strtolower((string) $filters['order']) === 'asc' ? 'ASC' : 'DESC';
+        switch ($filters['orderby']) {
+            case 'title':
+                $order_sql = "p.post_title {$direction}, p.ID {$direction}";
+                break;
+            case 'date':
+                $order_sql = "p.post_modified {$direction}, p.ID {$direction}";
+                break;
+            default:
+                $order_sql = 'p.post_modified DESC, p.ID DESC';
+        }
+
         // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- fixed fragments, values bound below
         $list_sql = "SELECT p.ID AS id, p.post_title AS title, p.post_status AS status,
                             p.post_modified AS modified, p.post_type AS post_type
                      {$from} {$where}
-                     ORDER BY p.post_modified DESC, p.ID DESC
+                     ORDER BY {$order_sql}
                      LIMIT %d OFFSET %d";
 
         // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery, PluginCheck.Security.DirectDB.UnescapedDBParameter -- fixed fragments above, values bound through prepare()
@@ -1470,6 +1526,69 @@ class LATWAITT_TRP_Service {
             'current_page' => $paged,
             'per_page'     => $per_page,
         );
+    }
+
+    /**
+     * One language's share of the "still needs translating" filter of
+     * get_pages_with_untranslated(), as a SQL condition over `p` and `seen`.
+     *
+     * The same three facts the screen's per-language state is built from: a
+     * post has strings with no translation in the language (U), has strings
+     * with one (H), or has not been read by TranslatePress yet (no `seen`
+     * row). missing = U and not H, outdated = U and H, either = U; an unread
+     * post counts as missing. A language whose table does not exist yet has
+     * nothing translated: every string is untranslated, none is outdated.
+     *
+     * Appends the placeholders' values to $params in the order they appear.
+     *
+     * @param string $lang       Target language.
+     * @param string $state      'missing', 'outdated' or '' for either.
+     * @param string $meta_table TranslatePress's original meta table.
+     * @param object $query      TRP_Query.
+     * @param array  $params     The statement's values so far, by reference.
+     * @return string The condition, or '' when nothing can match.
+     */
+    private static function needs_language_sql($lang, $state, $meta_table, $query, array &$params) {
+        $dict = self::dictionary_table($lang);
+        if ($dict === '') {
+            return '';
+        }
+
+        $key = $query->get_meta_key_for_post_parent_id();
+
+        if (!self::table_exists($dict)) {
+            return $state === 'outdated' ? '' : '1 = 1';
+        }
+
+        $untranslated = 'p.ID IN (
+                SELECT CAST(nu.meta_value AS UNSIGNED)
+                FROM %i nu
+                LEFT JOIN ' . self::translated_originals_sql() . ' nut ON nut.original_id = nu.original_id
+                WHERE nu.meta_key = %s
+                  AND nut.original_id IS NULL
+            )';
+        $translated   = 'p.ID IN (
+                SELECT CAST(nh.meta_value AS UNSIGNED)
+                FROM %i nh
+                INNER JOIN ' . self::translated_originals_sql() . ' nht ON nht.original_id = nh.original_id
+                WHERE nh.meta_key = %s
+            )';
+
+        if ($state === 'outdated') {
+            $params = array_merge($params, array($meta_table, $dict, $key, $meta_table, $dict, $key));
+
+            return "({$untranslated} AND {$translated})";
+        }
+
+        if ($state === 'missing') {
+            $params = array_merge($params, array($meta_table, $dict, $key, $meta_table, $dict, $key));
+
+            return "(seen.post_id IS NULL OR ({$untranslated} AND NOT {$translated}))";
+        }
+
+        $params = array_merge($params, array($meta_table, $dict, $key));
+
+        return "(seen.post_id IS NULL OR {$untranslated})";
     }
 
     /* ------------------------------------------------------------------

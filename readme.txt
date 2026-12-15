@@ -3,7 +3,7 @@ Contributors: szymon0zawadzki
 Tags: translatepress, ai translation, automatic translation, auto translate, openai
 Requires at least: 6.2
 Tested up to: 7.2
-Stable tag: 1.4.1
+Stable tag: 1.4.2
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -73,7 +73,7 @@ Whatever TranslatePress itself collects and lets you translate:
 **Workflow**
 
 * TranslatePress translation engine: translate new text on the fly as pages are opened
-* Pages screen: untranslated strings per page and per language, one-click translation into several languages
+* Pages screen: untranslated strings per page and per language, one-click translation into several languages. Filter by language and by translation state (not translated yet, outdated), and sort by title or last modified date
 * Translate Again: translate a finished page again, replacing its machine translations and keeping your hand corrections, replacing only the machine translations LATW did not make, or replacing everything from scratch. Its window lists 20, 50, 100 or 200 pages at a time
 * Preview strings: next to the languages of every page and taxonomy term, see each string with its translation and who made it (not translated, translated automatically, translated with LATW, translated by hand), and which strings a translation would send in each mode, before anything is sent
 * String Translation screen: page strings and theme and plugin strings, translated in batches. Filter for text shared by the whole site (sidebar, menus, header, footer) or for image texts (alt texts, captions, titles), select everything that matches, and translate it again with the same choices as on the Pages screen
@@ -83,7 +83,7 @@ Whatever TranslatePress itself collects and lets you translate:
 * **Translate with AI** in the TranslatePress visual editor: fill a single translation, check it, then save
 * Processing modes: Synchronous, Background and Batch at roughly half the price (OpenAI)
 * A manual "Check Responses" button for hosts where WP-Cron does not run
-* Bulk translation: queue many pages in one action, keeping your selection across pages of the list *(Pro)*
+* Bulk translation: queue many pages in one action, keeping your selection across pages of the list, or select every page that matches the filters at once *(Pro)*
 * Automatic translation: new posts translated after publishing, and new text as TranslatePress collects it, within a daily limit you set *(Pro)*
 * Translate from your Claude or ChatGPT chat: no API key and no per-token cost *(Pro)*
 
@@ -354,6 +354,10 @@ The version you have keeps working, but you stop receiving updates until you ren
 8. Pick your engine. The free version includes LATW Cloud, OpenAI, Google Gemini, Google Translate and MyMemory. Pro adds Claude, DeepL and your own model.
 
 == Changelog ==
+
+= 1.4.2 =
+* **New: filter and sort the Pages screen.** The list has two new filters: **Language** (only the pages that still need that language) and **Translation state** (Not translated yet, or Outdated). Click the Title or Last Modified heading to sort the list; click again to reverse it. With a language chosen, only that language is ticked in every row. With Pro, the same filters feed "Select all pages that match the filters", which queues every match, not only the rows on screen.
+* Improvement: the String and Domain columns of the String Translation screen can be sorted
 
 = 1.4.0 =
 * **New: translated URL slugs.** When TranslatePress SEO Pack is active, pages, products, posts and categories get a URL slug made from their translated title as soon as they are translated. URLs that already have a translation are never changed, and the original URL keeps working. Switch it off under Settings > Translation > URL slugs.

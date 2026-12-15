@@ -28,12 +28,29 @@ $latwaitt_rows        = ($latwaitt_tab_data && !empty($latwaitt_tab_data['posts'
 $latwaitt_total       = $latwaitt_tab_data ? (int) $latwaitt_tab_data['total_posts'] : 0;
 $latwaitt_total_pages = $latwaitt_tab_data ? max(1, (int) $latwaitt_tab_data['total_pages']) : 1;
 
-$latwaitt_has_filters = ($latwaitt_filter_status !== '' || $latwaitt_filter_author > 0 || $latwaitt_filter_cat > 0 || $latwaitt_filter_tag > 0);
+// What the controller read from the request: the filters and the sort order.
+$latwaitt_filters      = isset($latwaitt_filters) ? $latwaitt_filters : array();
+$latwaitt_filter_lang  = isset($latwaitt_filter_lang) ? $latwaitt_filter_lang : '';
+$latwaitt_filter_state = isset($latwaitt_filter_state) ? $latwaitt_filter_state : '';
+$latwaitt_orderby      = isset($latwaitt_orderby) ? $latwaitt_orderby : '';
+$latwaitt_order        = isset($latwaitt_order) ? $latwaitt_order : 'desc';
 
-// Every pagination link keeps the current tab, page size and active filters.
+// The filters and the sort order as query arguments, so every link and form
+// on the page hands them on to the next request. Empty means "not set".
+$latwaitt_filter_args = array();
+foreach (array('filter_status', 'filter_author', 'filter_cat', 'filter_tag', 'filter_lang', 'filter_state') as $latwaitt_fkey) {
+    if (!empty($latwaitt_filters[$latwaitt_fkey])) {
+        $latwaitt_filter_args[$latwaitt_fkey] = $latwaitt_filters[$latwaitt_fkey];
+    }
+}
+$latwaitt_sort_args = $latwaitt_orderby !== '' ? array('orderby' => $latwaitt_orderby, 'order' => $latwaitt_order) : array();
+$latwaitt_keep_args = array_merge($latwaitt_filter_args, $latwaitt_sort_args);
+
+$latwaitt_has_filters = !empty($latwaitt_filter_args);
+
+// Every pagination link keeps the current tab, page size, filters and sort order.
 $latwaitt_page_url = function ($latwaitt_target_page) use (
-    $latwaitt_current_tab, $latwaitt_per_page, $latwaitt_search_query,
-    $latwaitt_filter_status, $latwaitt_filter_author, $latwaitt_filter_cat, $latwaitt_filter_tag
+    $latwaitt_current_tab, $latwaitt_per_page, $latwaitt_search_query, $latwaitt_keep_args
 ) {
     $args = array(
         'page'     => 'latwaitt-translations',
@@ -41,13 +58,38 @@ $latwaitt_page_url = function ($latwaitt_target_page) use (
         'per_page' => $latwaitt_per_page,
         'paged'    => (int) $latwaitt_target_page,
     );
-    if ($latwaitt_search_query !== '')  $args['s']             = $latwaitt_search_query;
-    if ($latwaitt_filter_status !== '') $args['filter_status'] = $latwaitt_filter_status;
-    if ($latwaitt_filter_author > 0)    $args['filter_author'] = $latwaitt_filter_author;
-    if ($latwaitt_filter_cat > 0)       $args['filter_cat']    = $latwaitt_filter_cat;
-    if ($latwaitt_filter_tag > 0)       $args['filter_tag']    = $latwaitt_filter_tag;
+    if ($latwaitt_search_query !== '') $args['s'] = $latwaitt_search_query;
 
-    return add_query_arg($args, admin_url('admin.php'));
+    return add_query_arg(array_merge($args, $latwaitt_keep_args), admin_url('admin.php'));
+};
+
+// Column header that sorts the list. The column in use shows its direction;
+// the first click on a column sorts it the way people expect (titles A to Z,
+// dates newest first), the next click reverses it.
+$latwaitt_sort_header = function ($latwaitt_key, $latwaitt_label, $latwaitt_class, $latwaitt_first_order) use (
+    $latwaitt_orderby, $latwaitt_order, $latwaitt_current_tab, $latwaitt_per_page, $latwaitt_search_query, $latwaitt_filter_args
+) {
+    $latwaitt_active_key   = $latwaitt_orderby !== '' ? $latwaitt_orderby : 'date';
+    $latwaitt_active_order = $latwaitt_orderby !== '' ? $latwaitt_order : 'desc';
+    $latwaitt_is_active    = $latwaitt_active_key === $latwaitt_key;
+    $latwaitt_next_order   = $latwaitt_is_active ? ($latwaitt_active_order === 'asc' ? 'desc' : 'asc') : $latwaitt_first_order;
+
+    $latwaitt_args = array_merge(
+        array('page' => 'latwaitt-translations', 'tab' => $latwaitt_current_tab, 'per_page' => $latwaitt_per_page),
+        $latwaitt_search_query !== '' ? array('s' => $latwaitt_search_query) : array(),
+        $latwaitt_filter_args,
+        array('orderby' => $latwaitt_key, 'order' => $latwaitt_next_order)
+    );
+    $latwaitt_th_class = $latwaitt_class . ' ' . ($latwaitt_is_active ? 'sorted ' . $latwaitt_active_order : 'sortable ' . $latwaitt_first_order);
+    $latwaitt_aria     = $latwaitt_is_active ? ($latwaitt_active_order === 'asc' ? 'ascending' : 'descending') : 'none';
+    ?>
+    <th scope="col" class="manage-column <?php echo esc_attr($latwaitt_th_class); ?>" aria-sort="<?php echo esc_attr($latwaitt_aria); ?>">
+        <a href="<?php echo esc_url(add_query_arg($latwaitt_args, admin_url('admin.php'))); ?>">
+            <span><?php echo esc_html($latwaitt_label); ?></span>
+            <span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span>
+        </a>
+    </th>
+    <?php
 };
 
 $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
@@ -124,7 +166,7 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
             <?php
             // Clear Filters drops the search too: both live in the one form.
             $latwaitt_clear_filters_url = add_query_arg(
-                array('page' => 'latwaitt-translations', 'tab' => $latwaitt_current_tab, 'per_page' => $latwaitt_per_page),
+                array_merge(array('page' => 'latwaitt-translations', 'tab' => $latwaitt_current_tab, 'per_page' => $latwaitt_per_page), $latwaitt_sort_args),
                 admin_url('admin.php')
             );
             ?>
@@ -134,9 +176,35 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                 <form method="get" id="latwaitt-filter-form">
                     <input type="hidden" name="page" value="latwaitt-translations">
                     <input type="hidden" name="tab" value="<?php echo esc_attr($latwaitt_current_tab); ?>">
+                    <?php foreach ($latwaitt_sort_args as $latwaitt_sort_key => $latwaitt_sort_value): ?>
+                    <input type="hidden" name="<?php echo esc_attr($latwaitt_sort_key); ?>" value="<?php echo esc_attr($latwaitt_sort_value); ?>">
+                    <?php endforeach; ?>
 
                     <label class="screen-reader-text" for="latwaitt-post-search"><?php esc_html_e('Search', 'latw-ai-translation-for-translatepress'); ?></label>
                     <input type="search" class="latwaitt-filter-search" id="latwaitt-post-search" name="s" value="<?php echo esc_attr($latwaitt_search_query); ?>" placeholder="<?php esc_attr_e('Search by title…', 'latw-ai-translation-for-translatepress'); ?>">
+
+                    <?php
+                    // Which target language, and which state of it, to list. "Status"
+                    // below is the post's own publish status, not its translation.
+                    ?>
+                    <label class="latwaitt-filter-label" for="latwaitt-filter-lang"><?php esc_html_e('Language:', 'latw-ai-translation-for-translatepress'); ?>
+                        <select name="filter_lang" id="latwaitt-filter-lang">
+                            <option value=""><?php esc_html_e('All Languages', 'latw-ai-translation-for-translatepress'); ?></option>
+                            <?php foreach ($latwaitt_target_languages as $latwaitt_flang): ?>
+                            <option value="<?php echo esc_attr($latwaitt_flang); ?>" <?php selected($latwaitt_filter_lang, $latwaitt_flang); ?>>
+                                <?php echo esc_html(isset($latwaitt_active_languages[$latwaitt_flang]) ? $latwaitt_active_languages[$latwaitt_flang]['display_name'] : $latwaitt_flang); ?>
+                            </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </label>
+
+                    <label class="latwaitt-filter-label" for="latwaitt-filter-state"><?php esc_html_e('Translation state:', 'latw-ai-translation-for-translatepress'); ?>
+                        <select name="filter_state" id="latwaitt-filter-state">
+                            <option value=""><?php esc_html_e('Any state', 'latw-ai-translation-for-translatepress'); ?></option>
+                            <option value="missing" <?php selected($latwaitt_filter_state, 'missing'); ?>><?php esc_html_e('Not translated yet', 'latw-ai-translation-for-translatepress'); ?></option>
+                            <option value="outdated" <?php selected($latwaitt_filter_state, 'outdated'); ?>><?php esc_html_e('Outdated', 'latw-ai-translation-for-translatepress'); ?></option>
+                        </select>
+                    </label>
 
                     <label class="latwaitt-filter-label" for="latwaitt-filter-status"><?php esc_html_e('Status:', 'latw-ai-translation-for-translatepress'); ?>
                         <select name="filter_status" id="latwaitt-filter-status">
@@ -221,6 +289,33 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
 
             <?php include LATWAITT_PLUGIN_DIR . 'admin/views/partials/lang-legend.php'; ?>
 
+            <?php if ($latwaitt_total > count($latwaitt_rows)): ?>
+            <?php
+            /**
+             * Room above the table for an add-on's "select all that match the
+             * filters" bar, printed when the filters match more posts than
+             * this page lists.
+             *
+             * The bar's own script decides when to show it. This plugin
+             * prints nothing here: ticking rows is the add-on's feature, so
+             * there is nothing in the core to switch on.
+             *
+             * @param array $context {
+             *     @type string $post_type Post type of the tab.
+             *     @type int    $total     Posts that match the filters, on every page.
+             *     @type int    $shown     Posts listed on this page.
+             *     @type array  $filters   Query arguments of the filters and the search, to hand back.
+             * }
+             */
+            do_action('latwaitt_translations_selection_bar', array(
+                'post_type' => $latwaitt_current_tab,
+                'total'     => $latwaitt_total,
+                'shown'     => count($latwaitt_rows),
+                'filters'   => array_merge($latwaitt_search_query !== '' ? array('s' => $latwaitt_search_query) : array(), $latwaitt_filter_args),
+            ));
+            ?>
+            <?php endif; ?>
+
             <!-- Posts Table -->
             <table class="wp-list-table widefat fixed striped posts">
                 <thead>
@@ -238,11 +333,11 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                          */
                         do_action('latwaitt_translations_table_header', $latwaitt_current_tab);
                         ?>
-                        <th scope="col" class="manage-column column-title column-primary"><?php esc_html_e('Title', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <?php $latwaitt_sort_header('title', __('Title', 'latw-ai-translation-for-translatepress'), 'column-title column-primary', 'asc'); ?>
                         <th scope="col" class="manage-column column-status"><?php esc_html_e('Status', 'latw-ai-translation-for-translatepress'); ?></th>
                         <th scope="col" class="manage-column column-source-lang"><?php esc_html_e('Source Language', 'latw-ai-translation-for-translatepress'); ?></th>
                         <th scope="col" class="manage-column column-langs column-missing-langs"><?php esc_html_e('Languages', 'latw-ai-translation-for-translatepress'); ?></th>
-                        <th scope="col" class="manage-column column-date"><?php esc_html_e('Last Modified', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <?php $latwaitt_sort_header('date', __('Last Modified', 'latw-ai-translation-for-translatepress'), 'column-date', 'desc'); ?>
                         <th scope="col" class="manage-column column-actions"><?php esc_html_e('Actions', 'latw-ai-translation-for-translatepress'); ?></th>
                     </tr>
                 </thead>
@@ -323,6 +418,9 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                             $latwaitt_lc_all_class = 'latwaitt-select-all-langs';
                             $latwaitt_lc_blocked   = $latwaitt_blocked;
                             $latwaitt_lc_preview   = array('type' => 'post');
+                            // The boxes to start ticked: the languages that still need
+                            // work, narrowed by the Language and Translation state filters.
+                            $latwaitt_lc_wanted    = isset($latwaitt_post['wanted_languages']) ? $latwaitt_post['wanted_languages'] : null;
                             include LATWAITT_PLUGIN_DIR . 'admin/views/partials/language-cell.php';
                             ?>
                         </td>

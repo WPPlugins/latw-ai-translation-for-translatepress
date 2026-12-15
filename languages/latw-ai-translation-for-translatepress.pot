@@ -2,14 +2,14 @@
 # This file is distributed under the GPLv2 or later.
 msgid ""
 msgstr ""
-"Project-Id-Version: LATW AI Translation for TranslatePress – Automatic Translation with OpenAI & Gemini 1.4.1\n"
+"Project-Id-Version: LATW AI Translation for TranslatePress – Automatic Translation with OpenAI & Gemini 1.4.2\n"
 "Report-Msgid-Bugs-To: https://wordpress.org/support/plugin/latw-ai-translation-for-translatepress\n"
 "Last-Translator: FULL NAME <EMAIL@ADDRESS>\n"
 "Language-Team: LANGUAGE <LL@li.org>\n"
 "MIME-Version: 1.0\n"
 "Content-Type: text/plain; charset=UTF-8\n"
 "Content-Transfer-Encoding: 8bit\n"
-"POT-Creation-Date: 2026-12-13T12:14:56+00:00\n"
+"POT-Creation-Date: 2026-12-15T13:40:20+00:00\n"
 "PO-Revision-Date: YEAR-MO-DA HO:MI+ZONE\n"
 "X-Generator: WP-CLI 2.12.0\n"
 "X-Domain: latw-ai-translation-for-translatepress\n"
@@ -45,7 +45,7 @@ msgstr ""
 #: admin/class-latwaitt-admin.php:170
 #: admin/class-latwaitt-admin.php:572
 #: admin/views/taxonomy-translation.php:304
-#: admin/views/translations.php:336
+#: admin/views/translations.php:434
 msgid "Translate"
 msgstr ""
 
@@ -104,7 +104,7 @@ msgstr ""
 
 #: admin/class-latwaitt-admin.php:311
 #: admin/views/media-translation.php:128
-#: admin/views/translations.php:68
+#: admin/views/translations.php:110
 msgid "Pages"
 msgstr ""
 
@@ -118,7 +118,7 @@ msgid "Media"
 msgstr ""
 
 #: admin/class-latwaitt-admin.php:314
-#: admin/views/string-translations.php:86
+#: admin/views/string-translations.php:112
 msgid "String Translation"
 msgstr ""
 
@@ -130,9 +130,9 @@ msgstr ""
 #: admin/class-latwaitt-admin.php:659
 #: admin/views/media-translation.php:104
 #: admin/views/settings.php:28
-#: admin/views/string-translations.php:126
+#: admin/views/string-translations.php:152
 #: admin/views/taxonomy-translation.php:101
-#: admin/views/translations.php:89
+#: admin/views/translations.php:131
 msgid "Settings"
 msgstr ""
 
@@ -175,8 +175,8 @@ msgstr ""
 
 #: admin/class-latwaitt-admin.php:485
 #: admin/class-latwaitt-admin.php:563
-#: admin/views/translations.php:241
-#: admin/views/translations.php:292
+#: admin/views/translations.php:336
+#: admin/views/translations.php:387
 msgid "Title"
 msgstr ""
 
@@ -283,7 +283,7 @@ msgstr ""
 
 #: admin/class-latwaitt-admin.php:554
 #: admin/views/media-translation.php:220
-#: admin/views/string-translations.php:268
+#: admin/views/string-translations.php:297
 #: admin/views/taxonomy-translation.php:209
 msgid "Clear selection"
 msgstr ""
@@ -322,20 +322,20 @@ msgstr ""
 #: admin/views/history.php:69
 #: admin/views/partials/cloud-engine.php:42
 #: admin/views/partials/queue-table.php:30
-#: admin/views/translations.php:242
-#: admin/views/translations.php:307
+#: admin/views/translations.php:337
+#: admin/views/translations.php:402
 msgid "Status"
 msgstr ""
 
 #: admin/class-latwaitt-admin.php:565
-#: admin/views/translations.php:244
-#: admin/views/translations.php:318
+#: admin/views/translations.php:339
+#: admin/views/translations.php:413
 msgid "Languages"
 msgstr ""
 
 #: admin/class-latwaitt-admin.php:566
-#: admin/views/translations.php:245
-#: admin/views/translations.php:329
+#: admin/views/translations.php:340
+#: admin/views/translations.php:427
 msgid "Last Modified"
 msgstr ""
 
@@ -347,38 +347,39 @@ msgstr ""
 #: admin/views/taxonomy-translation.php:226
 #: admin/views/taxonomy-translation.php:298
 #: admin/views/taxonomy-translation.php:319
-#: admin/views/translations.php:246
-#: admin/views/translations.php:332
+#: admin/views/translations.php:341
+#: admin/views/translations.php:430
 msgid "Actions"
 msgstr ""
 
 #: admin/class-latwaitt-admin.php:568
-#: admin/views/translations.php:144
-#: admin/views/translations.php:309
+#: admin/views/translations.php:212
+#: admin/views/translations.php:404
 msgid "Published"
 msgstr ""
 
 #: admin/class-latwaitt-admin.php:569
-#: admin/views/translations.php:145
-#: admin/views/translations.php:309
+#: admin/views/translations.php:213
+#: admin/views/translations.php:404
 msgid "Draft"
 msgstr ""
 
 #: admin/class-latwaitt-admin.php:570
-#: admin/views/partials/language-cell.php:69
+#: admin/views/partials/language-cell.php:75
+#: admin/views/translations.php:192
 msgid "All Languages"
 msgstr ""
 
 #: admin/class-latwaitt-admin.php:571
 #: admin/views/media-translation.php:317
 #: admin/views/partials/lang-legend.php:30
-#: admin/views/partials/language-cell.php:90
+#: admin/views/partials/language-cell.php:96
 #: admin/views/partials/queue-table.php:73
 msgid "Queued"
 msgstr ""
 
 #: admin/class-latwaitt-admin.php:573
-#: admin/views/translations.php:426
+#: admin/views/translations.php:524
 msgid "Load Pages"
 msgstr ""
 
@@ -457,7 +458,7 @@ msgid "Queueing…"
 msgstr ""
 
 #: admin/class-latwaitt-admin.php:599
-#: admin/views/translations.php:432
+#: admin/views/translations.php:530
 msgid "Loading…"
 msgstr ""
 
@@ -474,8 +475,8 @@ msgid "Keep it"
 msgstr ""
 
 #: admin/class-latwaitt-admin.php:604
-#: includes/class-latwaitt-ajax-handler.php:1360
-#: includes/class-latwaitt-ajax-handler.php:1411
+#: includes/class-latwaitt-ajax-handler.php:1428
+#: includes/class-latwaitt-ajax-handler.php:1479
 msgid "Translation cancelled"
 msgstr ""
 
@@ -530,7 +531,7 @@ msgstr ""
 #: admin/class-latwaitt-admin.php:619
 #: admin/views/history.php:287
 #: admin/views/partials/translate-modal.php:68
-#: admin/views/translations.php:380
+#: admin/views/translations.php:478
 msgid "Close"
 msgstr ""
 
@@ -575,7 +576,7 @@ msgstr ""
 
 #: admin/class-latwaitt-admin.php:633
 #: admin/views/media-translation.php:135
-#: admin/views/string-translations.php:192
+#: admin/views/string-translations.php:221
 #: admin/views/taxonomy-translation.php:147
 msgid "All"
 msgstr ""
@@ -586,7 +587,7 @@ msgid "Not translated"
 msgstr ""
 
 #: admin/class-latwaitt-admin.php:635
-#: admin/views/string-translations.php:190
+#: admin/views/string-translations.php:219
 msgid "Translated automatically"
 msgstr ""
 
@@ -595,7 +596,7 @@ msgid "Translated with LATW"
 msgstr ""
 
 #: admin/class-latwaitt-admin.php:637
-#: admin/views/string-translations.php:191
+#: admin/views/string-translations.php:220
 msgid "Translated by hand"
 msgstr ""
 
@@ -969,12 +970,12 @@ msgid "Taxonomy"
 msgstr ""
 
 #: admin/views/history.php:136
-#: admin/views/string-translations.php:37
+#: admin/views/string-translations.php:39
 msgid "Page strings"
 msgstr ""
 
 #: admin/views/history.php:137
-#: includes/class-latwaitt-ajax-handler.php:1167
+#: includes/class-latwaitt-ajax-handler.php:1235
 msgid "Gettext"
 msgstr ""
 
@@ -999,7 +1000,7 @@ msgstr ""
 #: admin/views/history.php:218
 #: admin/views/history.php:230
 #: admin/views/taxonomy-translation.php:276
-#: admin/views/translations.php:303
+#: admin/views/translations.php:398
 msgid "View"
 msgstr ""
 
@@ -1030,9 +1031,9 @@ msgid "Media Translation"
 msgstr ""
 
 #: admin/views/media-translation.php:82
-#: admin/views/string-translations.php:91
+#: admin/views/string-translations.php:117
 #: admin/views/taxonomy-translation.php:79
-#: admin/views/translations.php:78
+#: admin/views/translations.php:120
 msgid "Check Responses"
 msgstr ""
 
@@ -1041,9 +1042,9 @@ msgid "Media translation needs TranslatePress. Install and activate TranslatePre
 msgstr ""
 
 #: admin/views/media-translation.php:103
-#: admin/views/string-translations.php:125
+#: admin/views/string-translations.php:151
 #: admin/views/taxonomy-translation.php:100
-#: admin/views/translations.php:88
+#: admin/views/translations.php:130
 msgid "No target languages configured. Please configure target languages in"
 msgstr ""
 
@@ -1052,9 +1053,9 @@ msgid "Only texts TranslatePress has already collected can be translated here. T
 msgstr ""
 
 #: admin/views/media-translation.php:120
-#: admin/views/string-translations.php:139
+#: admin/views/string-translations.php:168
 #: admin/views/taxonomy-translation.php:117
-#: admin/views/translations.php:138
+#: admin/views/translations.php:183
 msgid "Search"
 msgstr ""
 
@@ -1083,9 +1084,9 @@ msgid "Not used"
 msgstr ""
 
 #: admin/views/media-translation.php:133
-#: admin/views/string-translations.php:186
+#: admin/views/string-translations.php:215
 #: admin/views/taxonomy-translation.php:145
-#: admin/views/translations.php:141
+#: admin/views/translations.php:209
 msgid "Status:"
 msgstr ""
 
@@ -1103,7 +1104,8 @@ msgid "Not collected by TranslatePress"
 msgstr ""
 
 #: admin/views/media-translation.php:143
-#: admin/views/string-translations.php:156
+#: admin/views/string-translations.php:185
+#: admin/views/translations.php:190
 msgid "Language:"
 msgstr ""
 
@@ -1128,16 +1130,16 @@ msgid "File name"
 msgstr ""
 
 #: admin/views/media-translation.php:164
-#: admin/views/string-translations.php:203
+#: admin/views/string-translations.php:232
 #: admin/views/taxonomy-translation.php:153
-#: admin/views/translations.php:188
+#: admin/views/translations.php:256
 msgid "Filter"
 msgstr ""
 
 #: admin/views/media-translation.php:168
-#: admin/views/string-translations.php:207
+#: admin/views/string-translations.php:236
 #: admin/views/taxonomy-translation.php:157
-#: admin/views/translations.php:192
+#: admin/views/translations.php:260
 msgid "Clear Filters"
 msgstr ""
 
@@ -1210,13 +1212,13 @@ msgid "TranslatePress has no original for any of this image’s texts yet, so no
 msgstr ""
 
 #: admin/views/media-translation.php:317
-#: admin/views/partials/language-cell.php:88
+#: admin/views/partials/language-cell.php:94
 #: includes/class-latwaitt-trp-editor.php:126
 msgid "Translating…"
 msgstr ""
 
 #: admin/views/media-translation.php:320
-#: admin/views/partials/language-cell.php:94
+#: admin/views/partials/language-cell.php:100
 msgid "Fully translated — nothing left to send"
 msgstr ""
 
@@ -1225,7 +1227,8 @@ msgid "Some of the texts are translated"
 msgstr ""
 
 #: admin/views/media-translation.php:326
-#: admin/views/partials/language-cell.php:103
+#: admin/views/partials/language-cell.php:109
+#: admin/views/translations.php:204
 msgid "Not translated yet"
 msgstr ""
 
@@ -1315,28 +1318,28 @@ msgstr ""
 msgid "Translating"
 msgstr ""
 
-#: admin/views/partials/language-cell.php:86
+#: admin/views/partials/language-cell.php:92
 #: admin/views/partials/queue-table.php:77
 msgid "In LATW Cloud"
 msgstr ""
 
-#: admin/views/partials/language-cell.php:97
+#: admin/views/partials/language-cell.php:103
 msgid "Partly translated — new text has appeared since"
 msgstr ""
 
 #. translators: %d: number of strings on the page that are not translated yet
-#: admin/views/partials/language-cell.php:127
+#: admin/views/partials/language-cell.php:133
 #, php-format
 msgid "%d string left"
 msgid_plural "%d strings left"
 msgstr[0] ""
 msgstr[1] ""
 
-#: admin/views/partials/language-cell.php:144
+#: admin/views/partials/language-cell.php:150
 msgid "See every string, its translation and what a translation would send"
 msgstr ""
 
-#: admin/views/partials/language-cell.php:146
+#: admin/views/partials/language-cell.php:152
 msgid "Preview strings"
 msgstr ""
 
@@ -1401,7 +1404,7 @@ msgid "Preparing..."
 msgstr ""
 
 #: admin/views/partials/translate-modal.php:28
-#: admin/views/translations.php:405
+#: admin/views/translations.php:503
 msgid "Translations you corrected by hand are replaced too. There is no undo."
 msgstr ""
 
@@ -1588,9 +1591,9 @@ msgid "Describe what your website is about. This helps improve translation quali
 msgstr ""
 
 #: admin/views/settings.php:370
-#: admin/views/string-translations.php:284
-#: admin/views/string-translations.php:327
-#: admin/views/string-translations.php:364
+#: admin/views/string-translations.php:317
+#: admin/views/string-translations.php:360
+#: admin/views/string-translations.php:401
 #: admin/views/taxonomy-translation.php:225
 #: admin/views/taxonomy-translation.php:286
 #: admin/views/taxonomy-translation.php:318
@@ -1764,73 +1767,73 @@ msgstr ""
 msgid "If WP-Cron is not working on your server, enable this option to show a \"Check Responses\" button on the Pages and String Translation screens. Each click does what the cron would: it sends the translations waiting in the queue to the active engine and collects the ones it is still working on in Batch or Background mode."
 msgstr ""
 
-#: admin/views/string-translations.php:38
+#: admin/views/string-translations.php:40
 msgid "Theme & plugin strings (gettext)"
 msgstr ""
 
-#: admin/views/string-translations.php:100
+#: admin/views/string-translations.php:126
 msgid "String translation needs TranslatePress. Install and activate TranslatePress, then open your site in a translated language so it can collect the strings."
 msgstr ""
 
-#: admin/views/string-translations.php:140
+#: admin/views/string-translations.php:169
 msgid "Search strings…"
 msgstr ""
 
-#: admin/views/string-translations.php:143
+#: admin/views/string-translations.php:172
 msgid "Domain:"
 msgstr ""
 
-#: admin/views/string-translations.php:145
+#: admin/views/string-translations.php:174
 msgid "All Domains"
 msgstr ""
 
-#: admin/views/string-translations.php:158
+#: admin/views/string-translations.php:187
 msgid "Any target language"
 msgstr ""
 
-#: admin/views/string-translations.php:176
+#: admin/views/string-translations.php:205
 msgid "Appears in:"
 msgstr ""
 
-#: admin/views/string-translations.php:178
+#: admin/views/string-translations.php:207
 msgid "Anywhere"
 msgstr ""
 
-#: admin/views/string-translations.php:179
-#: includes/class-latwaitt-ajax-handler.php:1167
+#: admin/views/string-translations.php:208
+#: includes/class-latwaitt-ajax-handler.php:1235
 #: includes/class-latwaitt-string-translator.php:545
-#: includes/class-latwaitt-string-translator.php:723
+#: includes/class-latwaitt-string-translator.php:728
 msgid "Page content"
 msgstr ""
 
-#: admin/views/string-translations.php:180
+#: admin/views/string-translations.php:209
 msgid "Sidebar, menus, header, footer"
 msgstr ""
 
-#: admin/views/string-translations.php:181
+#: admin/views/string-translations.php:210
 msgid "Images: alt text, captions, titles"
 msgstr ""
 
-#: admin/views/string-translations.php:188
+#: admin/views/string-translations.php:217
 #: admin/views/taxonomy-translation.php:148
 msgid "Missing any target"
 msgstr ""
 
-#: admin/views/string-translations.php:189
+#: admin/views/string-translations.php:218
 #: admin/views/taxonomy-translation.php:149
 msgid "Translated to all targets"
 msgstr ""
 
-#: admin/views/string-translations.php:199
+#: admin/views/string-translations.php:228
 msgid "Show URLs & timestamps"
 msgstr ""
 
-#: admin/views/string-translations.php:228
+#: admin/views/string-translations.php:257
 msgid "No strings match your filters."
 msgstr ""
 
 #. translators: %d: number of strings shown on this page of the list
-#: admin/views/string-translations.php:244
+#: admin/views/string-translations.php:273
 #, php-format
 msgid "The %d string on this page is selected."
 msgid_plural "All %d strings on this page are selected."
@@ -1838,52 +1841,54 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %s: number of strings that match the current filters
-#: admin/views/string-translations.php:252
+#: admin/views/string-translations.php:281
 #, php-format
 msgid "Select all %s strings that match the filters"
 msgstr ""
 
 #. translators: 1: number of strings that match the current filters, 2: most strings queued in one run
-#: admin/views/string-translations.php:262
+#: admin/views/string-translations.php:291
 #, php-format
 msgid "All %1$s strings that match the filters are selected, in the languages ticked on this page. Up to %2$s are queued per run."
 msgstr ""
 
-#: admin/views/string-translations.php:281
-#: admin/views/string-translations.php:296
-#: admin/views/string-translations.php:361
+#: admin/views/string-translations.php:310
+#: admin/views/string-translations.php:329
+#: admin/views/string-translations.php:394
 msgid "String"
 msgstr ""
 
-#: admin/views/string-translations.php:282
-#: admin/views/string-translations.php:318
-#: admin/views/string-translations.php:362
+#: admin/views/string-translations.php:312
+#: admin/views/string-translations.php:314
+#: admin/views/string-translations.php:351
+#: admin/views/string-translations.php:396
+#: admin/views/string-translations.php:398
 msgid "Domain"
 msgstr ""
 
-#: admin/views/string-translations.php:283
-#: admin/views/string-translations.php:319
-#: admin/views/string-translations.php:363
-#: admin/views/translations.php:243
-#: admin/views/translations.php:311
+#: admin/views/string-translations.php:316
+#: admin/views/string-translations.php:352
+#: admin/views/string-translations.php:400
+#: admin/views/translations.php:338
+#: admin/views/translations.php:406
 msgid "Source Language"
 msgstr ""
 
 #. translators: %s: title of the Media Library image the string belongs to
-#: admin/views/string-translations.php:304
+#: admin/views/string-translations.php:337
 #, php-format
 msgid "Image text — %s"
 msgstr ""
 
-#: admin/views/string-translations.php:312
+#: admin/views/string-translations.php:345
 msgid "Shared site element — not tied to a page"
 msgstr ""
 
-#: admin/views/string-translations.php:379
+#: admin/views/string-translations.php:416
 msgid "Translate selected strings"
 msgstr ""
 
-#: admin/views/string-translations.php:381
+#: admin/views/string-translations.php:418
 msgid "Translations you corrected by hand are replaced too and, for theme and plugin strings, so are translations from language files. There is no undo."
 msgstr ""
 
@@ -1952,7 +1957,7 @@ msgid "Items"
 msgstr ""
 
 #: admin/views/taxonomy-translation.php:274
-#: admin/views/translations.php:300
+#: admin/views/translations.php:395
 msgid "Edit"
 msgstr ""
 
@@ -1960,112 +1965,124 @@ msgstr ""
 msgid "Translate selected terms"
 msgstr ""
 
-#: admin/views/translations.php:72
-#: admin/views/translations.php:379
+#: admin/views/translations.php:114
+#: admin/views/translations.php:477
 msgid "Translate Again"
 msgstr ""
 
-#: admin/views/translations.php:107
+#: admin/views/translations.php:149
 msgid "No translatable content found."
 msgstr ""
 
-#: admin/views/translations.php:139
+#: admin/views/translations.php:184
 msgid "Search by title…"
 msgstr ""
 
-#: admin/views/translations.php:143
+#: admin/views/translations.php:201
+msgid "Translation state:"
+msgstr ""
+
+#: admin/views/translations.php:203
+msgid "Any state"
+msgstr ""
+
+#: admin/views/translations.php:205
+msgid "Outdated"
+msgstr ""
+
+#: admin/views/translations.php:211
 msgid "All Statuses"
 msgstr ""
 
-#: admin/views/translations.php:150
+#: admin/views/translations.php:218
 msgid "Author:"
 msgstr ""
 
-#: admin/views/translations.php:152
+#: admin/views/translations.php:220
 msgid "All Authors"
 msgstr ""
 
-#: admin/views/translations.php:163
+#: admin/views/translations.php:231
 msgid "Category:"
 msgstr ""
 
-#: admin/views/translations.php:165
+#: admin/views/translations.php:233
 msgid "All Categories"
 msgstr ""
 
-#: admin/views/translations.php:176
+#: admin/views/translations.php:244
 msgid "Tag:"
 msgstr ""
 
-#: admin/views/translations.php:178
+#: admin/views/translations.php:246
 msgid "All Tags"
 msgstr ""
 
-#: admin/views/translations.php:254
+#: admin/views/translations.php:349
 msgid "No posts found matching the applied filters."
 msgstr ""
 
-#: admin/views/translations.php:256
+#: admin/views/translations.php:351
 msgid "There is no published content of this type yet."
 msgstr ""
 
-#: admin/views/translations.php:357
+#: admin/views/translations.php:455
 msgid "Make the translation job faster and more effective. The Pro version turns this page into a bulk workflow."
 msgstr ""
 
-#: admin/views/translations.php:359
+#: admin/views/translations.php:457
 msgid "Batch processing — select hundreds of posts at once and let them translate in parallel in the background, instead of going item by item."
 msgstr ""
 
-#: admin/views/translations.php:360
+#: admin/views/translations.php:458
 msgid "Automatic translation — new text is translated as TranslatePress collects it, within a daily limit you set, without opening this screen."
 msgstr ""
 
-#: admin/views/translations.php:369
+#: admin/views/translations.php:467
 msgid "Translate selected pages"
 msgstr ""
 
-#: admin/views/translations.php:396
+#: admin/views/translations.php:494
 msgid "What to replace:"
 msgstr ""
 
-#: admin/views/translations.php:398
+#: admin/views/translations.php:496
 msgid "Machine translations only"
 msgstr ""
 
-#: admin/views/translations.php:399
+#: admin/views/translations.php:497
 msgid "Machine translations, except those made with LATW"
 msgstr ""
 
-#: admin/views/translations.php:400
+#: admin/views/translations.php:498
 msgid "Everything, from scratch"
 msgstr ""
 
-#: admin/views/translations.php:403
+#: admin/views/translations.php:501
 msgid "Translations you corrected by hand in the TranslatePress editor are kept."
 msgstr ""
 
-#: admin/views/translations.php:404
+#: admin/views/translations.php:502
 msgid "Replaces translations from other engines and fills in what is missing. Text LATW has already translated stays as it is — on this page and on every other page that uses the same text. Hand corrections are kept."
 msgstr ""
 
-#: admin/views/translations.php:407
+#: admin/views/translations.php:505
 msgid "\"Machine translations, except those made with LATW\" is available in a few minutes: LATW is reading which translations it made earlier."
 msgstr ""
 
-#: admin/views/translations.php:411
+#: admin/views/translations.php:509
 msgid "Select a content type:"
 msgstr ""
 
-#: admin/views/translations.php:414
+#: admin/views/translations.php:512
 msgid "Content Type:"
 msgstr ""
 
-#: admin/views/translations.php:417
+#: admin/views/translations.php:515
 msgid "-- Select Content Type --"
 msgstr ""
 
-#: admin/views/translations.php:447
+#: admin/views/translations.php:545
 msgid "Back"
 msgstr ""
 
@@ -2106,18 +2123,18 @@ msgstr ""
 
 #. translators: %s: language code
 #: includes/class-latwaitt-ajax-handler.php:237
-#: includes/class-latwaitt-trp-service.php:1646
-#: includes/class-latwaitt-trp-service.php:1842
+#: includes/class-latwaitt-trp-service.php:1765
+#: includes/class-latwaitt-trp-service.php:1961
 #, php-format
 msgid "Language \"%s\" is not set up in TranslatePress."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:298
+#: includes/class-latwaitt-ajax-handler.php:299
 msgid "No translations were queued. Please check the logs for details."
 msgstr ""
 
 #. translators: %d: number of translations that were already in the queue
-#: includes/class-latwaitt-ajax-handler.php:305
+#: includes/class-latwaitt-ajax-handler.php:306
 #, php-format
 msgid "%d translation is already waiting in the queue."
 msgid_plural "%d translations are already waiting in the queue."
@@ -2125,7 +2142,7 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of translations added to the queue
-#: includes/class-latwaitt-ajax-handler.php:311
+#: includes/class-latwaitt-ajax-handler.php:312
 #, php-format
 msgid "%d translation added to the queue. LATW prepares it in the background — you can close this window."
 msgid_plural "%d translations added to the queue. LATW prepares them in the background — you can close this window."
@@ -2133,132 +2150,144 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: %d: number of translations that were already in the queue and not added again
-#: includes/class-latwaitt-ajax-handler.php:318
+#: includes/class-latwaitt-ajax-handler.php:319
 #, php-format
 msgid "%d was already waiting and was not added again."
 msgid_plural "%d were already waiting and were not added again."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-latwaitt-ajax-handler.php:352
-#: includes/class-latwaitt-ajax-handler.php:501
-#: includes/class-latwaitt-ajax-handler.php:628
-#: includes/class-latwaitt-ajax-handler.php:740
-#: includes/class-latwaitt-ajax-handler.php:886
-#: includes/class-latwaitt-ajax-handler.php:929
-#: includes/class-latwaitt-string-translator.php:1063
-#: includes/class-latwaitt-trp-service.php:1624
-#: includes/class-latwaitt-trp-service.php:1819
-#: includes/class-latwaitt-trp-service.php:1943
-#: includes/class-latwaitt-trp-service.php:2026
-#: includes/class-latwaitt-trp-service.php:2055
-#: includes/class-latwaitt-trp-service.php:2184
-#: includes/class-latwaitt-trp-service.php:3227
-#: includes/class-latwaitt-trp-service.php:3274
-#: includes/class-latwaitt-trp-service.php:3704
-#: includes/class-latwaitt-trp-service.php:3980
+#. translators: %d: number of selected items that were not queued in this run
+#: includes/class-latwaitt-ajax-handler.php:328
+#, php-format
+msgid "%d more item matches and was not queued in this run. Run it again to queue it."
+msgid_plural "%d more items match and were not queued in this run. Run it again to queue them."
+msgstr[0] ""
+msgstr[1] ""
+
+#: includes/class-latwaitt-ajax-handler.php:362
+#: includes/class-latwaitt-ajax-handler.php:569
+#: includes/class-latwaitt-ajax-handler.php:696
+#: includes/class-latwaitt-ajax-handler.php:808
+#: includes/class-latwaitt-ajax-handler.php:954
+#: includes/class-latwaitt-ajax-handler.php:997
+#: includes/class-latwaitt-string-translator.php:1094
+#: includes/class-latwaitt-trp-service.php:1743
+#: includes/class-latwaitt-trp-service.php:1938
+#: includes/class-latwaitt-trp-service.php:2062
+#: includes/class-latwaitt-trp-service.php:2145
+#: includes/class-latwaitt-trp-service.php:2174
+#: includes/class-latwaitt-trp-service.php:2303
+#: includes/class-latwaitt-trp-service.php:3346
+#: includes/class-latwaitt-trp-service.php:3393
+#: includes/class-latwaitt-trp-service.php:3823
+#: includes/class-latwaitt-trp-service.php:4099
 msgid "TranslatePress is not active."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:374
-#: includes/class-latwaitt-ajax-handler.php:535
-#: includes/class-latwaitt-ajax-handler.php:639
-#: includes/class-latwaitt-ajax-handler.php:670
-#: includes/class-latwaitt-ajax-handler.php:897
+#: includes/class-latwaitt-ajax-handler.php:427
+#: includes/class-latwaitt-ajax-handler.php:603
+#: includes/class-latwaitt-ajax-handler.php:707
+#: includes/class-latwaitt-ajax-handler.php:738
+#: includes/class-latwaitt-ajax-handler.php:965
 #: includes/class-latwaitt-trp-editor.php:264
 msgid "Invalid parameters"
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:421
-#: includes/class-latwaitt-ajax-handler.php:664
-#: includes/class-latwaitt-trp-service.php:1632
+#: includes/class-latwaitt-ajax-handler.php:431
+msgid "None of the pages that match has anything left to translate in the ticked languages."
+msgstr ""
+
+#: includes/class-latwaitt-ajax-handler.php:491
+#: includes/class-latwaitt-ajax-handler.php:732
+#: includes/class-latwaitt-trp-service.php:1751
 msgid "Post not found."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:461
+#: includes/class-latwaitt-ajax-handler.php:529
 msgid "Invalid post type"
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:467
+#: includes/class-latwaitt-ajax-handler.php:535
 msgid "No target languages configured"
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:517
-#: includes/class-latwaitt-ajax-handler.php:595
-#: includes/class-latwaitt-ajax-handler.php:647
+#: includes/class-latwaitt-ajax-handler.php:585
+#: includes/class-latwaitt-ajax-handler.php:663
+#: includes/class-latwaitt-ajax-handler.php:715
 msgid "Invalid taxonomy"
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:565
-#: includes/class-latwaitt-ajax-handler.php:652
-#: includes/class-latwaitt-trp-service.php:1828
+#: includes/class-latwaitt-ajax-handler.php:633
+#: includes/class-latwaitt-ajax-handler.php:720
+#: includes/class-latwaitt-trp-service.php:1947
 msgid "Term not found."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:659
+#: includes/class-latwaitt-ajax-handler.php:727
 msgid "This term has changed since TranslatePress last read it. LATW reads it again when you translate it, so the list may change."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:679
+#: includes/class-latwaitt-ajax-handler.php:747
 msgid "TranslatePress has not read this term yet, so there are no strings to show. LATW opens its page once when you translate it."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:680
+#: includes/class-latwaitt-ajax-handler.php:748
 msgid "TranslatePress has not read this page yet, so there are no strings to show. LATW opens it once when you translate it."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:685
+#: includes/class-latwaitt-ajax-handler.php:753
 msgid "LATW is still reading which translations it made earlier, so some of them may show as machine translations from another engine."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:775
+#: includes/class-latwaitt-ajax-handler.php:843
 msgid "Select at least one target language."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:796
+#: includes/class-latwaitt-ajax-handler.php:864
 msgid "Select at least one image."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:803
+#: includes/class-latwaitt-ajax-handler.php:871
 msgid "None of the selected images has text TranslatePress collected. Open a page that shows them first."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:842
+#: includes/class-latwaitt-ajax-handler.php:910
 msgid "Everything TranslatePress collected for the selected images is already translated, or already queued, in the selected languages."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:846
-#: includes/class-latwaitt-ajax-handler.php:1023
+#: includes/class-latwaitt-ajax-handler.php:914
+#: includes/class-latwaitt-ajax-handler.php:1091
 #: includes/class-latwaitt-trp-editor.php:409
 msgid "Nothing was queued."
 msgstr ""
 
 #. translators: 1: number of batches queued, 2: number of distinct texts, 3: number of images the texts come from
-#: includes/class-latwaitt-ajax-handler.php:852
+#: includes/class-latwaitt-ajax-handler.php:920
 #, php-format
 msgid "%1$d batch(es) queued: %2$d distinct text(s) from %3$d image(s), each sent once."
 msgstr ""
 
 #. translators: 1: number of images queued in this run, 2: number of further images that match
-#: includes/class-latwaitt-ajax-handler.php:861
+#: includes/class-latwaitt-ajax-handler.php:929
 #, php-format
 msgid "The first %1$d images were queued; %2$d more match. Narrow the filters or run it again when these have finished."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:973
+#: includes/class-latwaitt-ajax-handler.php:1041
 msgid "No string that matches the filters is left to queue: they are already queued or being translated in the selected languages."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:985
+#: includes/class-latwaitt-ajax-handler.php:1053
 msgid "No strings or target languages selected."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:990
+#: includes/class-latwaitt-ajax-handler.php:1058
 msgid "No matching strings found."
 msgstr ""
 
 #. translators: %d: number of batches
-#: includes/class-latwaitt-ajax-handler.php:1029
+#: includes/class-latwaitt-ajax-handler.php:1097
 #, php-format
 msgid "%d batch queued."
 msgid_plural "%d batches queued."
@@ -2266,69 +2295,69 @@ msgstr[0] ""
 msgstr[1] ""
 
 #. translators: 1: number of strings queued in this run, 2: number of matching strings left for the next run
-#: includes/class-latwaitt-ajax-handler.php:1036
+#: includes/class-latwaitt-ajax-handler.php:1104
 #, php-format
 msgid "The first %1$d strings were queued; %2$d more matches the filters. Run it again to queue it."
 msgid_plural "The first %1$d strings were queued; %2$d more match the filters. Run it again to queue them."
 msgstr[0] ""
 msgstr[1] ""
 
-#: includes/class-latwaitt-ajax-handler.php:1120
-#: includes/class-latwaitt-ajax-handler.php:1198
-#: includes/class-latwaitt-ajax-handler.php:1330
+#: includes/class-latwaitt-ajax-handler.php:1188
+#: includes/class-latwaitt-ajax-handler.php:1266
+#: includes/class-latwaitt-ajax-handler.php:1398
 msgid "Invalid translation ID"
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:1125
+#: includes/class-latwaitt-ajax-handler.php:1193
 msgid "Translation not found or not a string batch"
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:1203
-#: includes/class-latwaitt-ajax-handler.php:1335
+#: includes/class-latwaitt-ajax-handler.php:1271
+#: includes/class-latwaitt-ajax-handler.php:1403
 msgid "Translation not found"
 msgstr ""
 
 #. translators: %d: number of responses still pending
-#: includes/class-latwaitt-ajax-handler.php:1304
+#: includes/class-latwaitt-ajax-handler.php:1372
 #, php-format
 msgid "Check completed. %d response(s) still pending."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:1307
+#: includes/class-latwaitt-ajax-handler.php:1375
 msgid "Check completed. No pending responses."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:1341
+#: includes/class-latwaitt-ajax-handler.php:1409
 msgid "Translation is already being processed and cannot be cancelled"
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:1345
+#: includes/class-latwaitt-ajax-handler.php:1413
 msgid "Translation has already finished"
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:1354
+#: includes/class-latwaitt-ajax-handler.php:1422
 msgid "This translation is being prepared right now. Cancel it from the queue in a moment."
 msgstr ""
 
 #. translators: %s: reason given by LATW Cloud
-#: includes/class-latwaitt-ajax-handler.php:1379
+#: includes/class-latwaitt-ajax-handler.php:1447
 #, php-format
 msgid "LATW Cloud could not be told to stop this translation, so it was not cancelled: %s"
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:1401
+#: includes/class-latwaitt-ajax-handler.php:1469
 msgid "This translation has just moved on and can no longer be cancelled. Reload the page to see its status."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:1410
+#: includes/class-latwaitt-ajax-handler.php:1478
 msgid "Translation cancelled. It was already being sent to the AI engine, which may still charge for it; its answer will not be saved."
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:1426
+#: includes/class-latwaitt-ajax-handler.php:1494
 msgid "Banner dismissed"
 msgstr ""
 
-#: includes/class-latwaitt-ajax-handler.php:1460
+#: includes/class-latwaitt-ajax-handler.php:1528
 msgid "Notice dismissed"
 msgstr ""
 
@@ -2792,32 +2821,32 @@ msgstr ""
 msgid "An existing translated slug is kept."
 msgstr ""
 
-#: includes/class-latwaitt-string-translator.php:1067
-#: includes/class-latwaitt-trp-service.php:2032
-#: includes/class-latwaitt-trp-service.php:2062
+#: includes/class-latwaitt-string-translator.php:1098
+#: includes/class-latwaitt-trp-service.php:2151
+#: includes/class-latwaitt-trp-service.php:2181
 msgid "Source and target language must differ."
 msgstr ""
 
-#: includes/class-latwaitt-string-translator.php:1074
+#: includes/class-latwaitt-string-translator.php:1105
 #: includes/class-latwaitt-trp-editor.php:383
-#: includes/class-latwaitt-trp-service.php:2106
+#: includes/class-latwaitt-trp-service.php:2225
 msgid "No strings selected."
 msgstr ""
 
-#: includes/class-latwaitt-string-translator.php:1146
+#: includes/class-latwaitt-string-translator.php:1177
 msgid "The selected strings are already queued or being translated in this language."
 msgstr ""
 
-#: includes/class-latwaitt-string-translator.php:1150
+#: includes/class-latwaitt-string-translator.php:1181
 msgid "None of the selected strings has a machine translation to replace in this language. Translations corrected by hand are kept."
 msgstr ""
 
-#: includes/class-latwaitt-string-translator.php:1154
+#: includes/class-latwaitt-string-translator.php:1185
 msgid "None of the selected strings has a machine translation to replace in this language: they were all translated with LATW or corrected by hand, and those are kept."
 msgstr ""
 
-#: includes/class-latwaitt-string-translator.php:1157
-#: includes/class-latwaitt-trp-service.php:2085
+#: includes/class-latwaitt-string-translator.php:1188
+#: includes/class-latwaitt-trp-service.php:2204
 msgid "None of the selected strings is still untranslated in this language."
 msgstr ""
 
@@ -2873,8 +2902,8 @@ msgid "The selected strings will be queued for AI translation into the language 
 msgstr ""
 
 #: includes/class-latwaitt-trp-editor.php:272
-#: includes/class-latwaitt-trp-service.php:1638
-#: includes/class-latwaitt-trp-service.php:1834
+#: includes/class-latwaitt-trp-service.php:1757
+#: includes/class-latwaitt-trp-service.php:1953
 msgid "Source and target language are the same."
 msgstr ""
 
@@ -2894,33 +2923,33 @@ msgstr[1] ""
 msgid "This site is connected to LATW Cloud, which translates in jobs rather than while a page loads, so automatic translation by this engine is paused. New text stays untranslated until you translate the page from AI Translation → Pages or from LATW Cloud. Disconnect LATW Cloud under AI Translation → Settings to use this engine again."
 msgstr ""
 
-#: includes/class-latwaitt-trp-service.php:1540
+#: includes/class-latwaitt-trp-service.php:1659
 msgid "This page is not published, so TranslatePress cannot read its text yet. Publish it or open its preview in a translated language, then try again."
 msgstr ""
 
 #. translators: %s: why the page could not be fetched, e.g. "HTTP 403"
-#: includes/class-latwaitt-trp-service.php:1572
+#: includes/class-latwaitt-trp-service.php:1691
 #, php-format
 msgid "TranslatePress could not read this page (%s). Open it once on your site in a translated language, then try again."
 msgstr ""
 
-#: includes/class-latwaitt-trp-service.php:1670
+#: includes/class-latwaitt-trp-service.php:1789
 msgid "This translation was skipped."
 msgstr ""
 
-#: includes/class-latwaitt-trp-service.php:1774
-#: includes/class-latwaitt-trp-service.php:1913
+#: includes/class-latwaitt-trp-service.php:1893
+#: includes/class-latwaitt-trp-service.php:2032
 msgid "Could not add the translation to the queue."
 msgstr ""
 
-#: includes/class-latwaitt-trp-service.php:1950
-#: includes/class-latwaitt-trp-service.php:1956
-#: includes/class-latwaitt-trp-service.php:2193
-#: includes/class-latwaitt-trp-service.php:2200
+#: includes/class-latwaitt-trp-service.php:2069
+#: includes/class-latwaitt-trp-service.php:2075
+#: includes/class-latwaitt-trp-service.php:2312
+#: includes/class-latwaitt-trp-service.php:2319
 msgid "TranslatePress tables for this language are not available."
 msgstr ""
 
-#: includes/class-latwaitt-trp-service.php:2135
+#: includes/class-latwaitt-trp-service.php:2254
 msgid "Could not queue the string batch."
 msgstr ""
 

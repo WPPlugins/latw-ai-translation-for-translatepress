@@ -689,11 +689,20 @@ class LATWAITT_Admin {
      * new text since (a changed sentence is a new original with no
      * translation) — and 'missing' when nothing is translated yet.
      *
+     * Each row also carries `wanted_languages`: the languages that still need
+     * work (missing, outdated, not read yet), narrowed by the Language and
+     * Translation state filters. They are the boxes the screen ticks and what
+     * "select all that match" queues. A page not read yet counts as missing.
+     *
      * @param array    $items            Rows from get_pages_with_untranslated().
      * @param string[] $target_languages
+     * @param array    $filters          normalize_post_filters() output; missing keys mean "no filter".
      * @return array
      */
-    private function annotate_translation_status(array $items, array $target_languages) {
+    private function annotate_translation_status(array $items, array $target_languages, array $filters = array()) {
+        $filter_lang  = isset($filters['filter_lang']) ? (string) $filters['filter_lang'] : '';
+        $filter_state = isset($filters['filter_state']) ? (string) $filters['filter_state'] : '';
+
         $post_ids    = array_keys($items);
         $active_jobs = LATWAITT()->queue->get_active_jobs_for('trp_page_job', $post_ids);
         $languages   = LATWAITT_TRP_Service::get_active_languages();
@@ -706,6 +715,7 @@ class LATWAITT_Admin {
             $missing  = array();
             $existing = array();
             $outdated = array();
+            $wanted   = array();
 
             foreach ($target_languages as $lang) {
                 if ($lang === $source_lang || !isset($item['untranslated'][$lang])) {
@@ -733,6 +743,13 @@ class LATWAITT_Admin {
                     }
                 }
 
+                if ($state !== 'translated'
+                    && ($filter_lang === '' || $lang === $filter_lang)
+                    && ($filter_state === '' || $filter_state === ($state === 'outdated' ? 'outdated' : 'missing'))
+                ) {
+                    $wanted[] = $lang;
+                }
+
                 $langs[] = array(
                     'code'          => $lang,
                     'label'         => isset($languages[$lang]) ? $languages[$lang]['display_name'] : $lang,
@@ -757,6 +774,7 @@ class LATWAITT_Admin {
                 'missing_languages'     => $missing,
                 'existing_translations' => $existing,
                 'outdated_languages'    => $outdated,
+                'wanted_languages'      => $wanted,
             );
         }
 
@@ -773,7 +791,7 @@ class LATWAITT_Admin {
      *
      * @return array{posts:array,total:int}
      */
-    private function query_original_posts($post_type, $target_languages, $page, $per_page, $filters) {
+    private function query_original_posts($post_type, $target_languages, $page, $per_page, $filters, array $annotate = array()) {
         $result = LATWAITT_TRP_Service::get_pages_with_untranslated(
             (array) $target_languages,
             array_merge(array('include_unseen' => true), $filters, array('post_type' => (string) $post_type)),
@@ -782,15 +800,91 @@ class LATWAITT_Admin {
         );
 
         return array(
-            'posts' => $this->annotate_translation_status($result['items'], (array) $target_languages),
+            'posts' => $this->annotate_translation_status($result['items'], (array) $target_languages, $annotate),
             'total' => (int) $result['total'],
         );
     }
 
     /**
-     * Posts grouped by post type for the tabbed list.
+     * The Pages screen's filters and sort order, read from a request.
+     *
+     * One reading for the page (the query string) and for "select all that
+     * match" (the filters the page hands back), so both mean the same thing.
+     * Anything unknown falls back to "no filter".
+     *
+     * @param mixed    $raw              Unslashed $_GET, or the decoded filters of an AJAX request.
+     * @param string[] $target_languages Languages from the settings.
+     * @return array{filter_status:string,filter_author:int,filter_cat:int,filter_tag:int,filter_lang:string,filter_state:string,orderby:string,order:string}
      */
-    private function get_posts_for_translation($target_languages, $post_type = null, $page = 1, $per_page = 20, $search = '', $filter_status = '', $filter_author = 0, $filter_cat = 0, $filter_tag = 0) {
+    public static function normalize_post_filters($raw, array $target_languages) {
+        $raw = is_array($raw) ? $raw : array();
+        $get = function ($key) use ($raw) {
+            return isset($raw[$key]) && is_scalar($raw[$key]) ? sanitize_text_field((string) $raw[$key]) : '';
+        };
+
+        $status = $get('filter_status');
+        if (!in_array($status, array('publish', 'draft'), true)) {
+            $status = '';
+        }
+
+        $lang = $get('filter_lang');
+        if (!in_array($lang, $target_languages, true)) {
+            $lang = '';
+        }
+
+        $state = $get('filter_state');
+        if (!in_array($state, array('missing', 'outdated'), true)) {
+            $state = '';
+        }
+
+        // Source Language is not a sort key: TranslatePress has one source
+        // language for the whole site, so every row would carry the same one.
+        $orderby = $get('orderby');
+        if (!in_array($orderby, array('title', 'date'), true)) {
+            $orderby = '';
+        }
+
+        return array(
+            'filter_status' => $status,
+            'filter_author' => absint($get('filter_author')),
+            'filter_cat'    => absint($get('filter_cat')),
+            'filter_tag'    => absint($get('filter_tag')),
+            'filter_lang'   => $lang,
+            'filter_state'  => $state,
+            'orderby'       => $orderby,
+            'order'         => strtolower($get('order')) === 'asc' ? 'asc' : 'desc',
+        );
+    }
+
+    /**
+     * The filters of the screen as the service's query takes them, for one
+     * post type (a category or tag filter means nothing on a type without it).
+     *
+     * @param string $post_type
+     * @param string $search    Title search.
+     * @param array  $filters   normalize_post_filters() output; missing keys mean "no filter".
+     * @return array
+     */
+    private function service_filters($post_type, $search, array $filters) {
+        return array(
+            'search'   => (string) $search,
+            'status'   => isset($filters['filter_status']) ? (string) $filters['filter_status'] : '',
+            'author'   => isset($filters['filter_author']) ? (int) $filters['filter_author'] : 0,
+            'category' => is_object_in_taxonomy($post_type, 'category') && isset($filters['filter_cat']) ? (int) $filters['filter_cat'] : 0,
+            'tag'      => is_object_in_taxonomy($post_type, 'post_tag') && isset($filters['filter_tag']) ? (int) $filters['filter_tag'] : 0,
+            'language' => isset($filters['filter_lang']) ? (string) $filters['filter_lang'] : '',
+            'state'    => isset($filters['filter_state']) ? (string) $filters['filter_state'] : '',
+            'orderby'  => isset($filters['orderby']) ? (string) $filters['orderby'] : '',
+            'order'    => isset($filters['order']) ? (string) $filters['order'] : 'desc',
+        );
+    }
+
+    /**
+     * Posts grouped by post type for the tabbed list.
+     *
+     * @param array $filters normalize_post_filters() output; missing keys mean "no filter".
+     */
+    private function get_posts_for_translation($target_languages, $post_type = null, $page = 1, $per_page = 20, $search = '', array $filters = array()) {
         if (empty($target_languages)) {
             return array();
         }
@@ -803,13 +897,7 @@ class LATWAITT_Admin {
                 continue;
             }
 
-            $result = $this->query_original_posts($pt->name, $target_languages, $page, $per_page, array(
-                'search'   => $search,
-                'status'   => $filter_status,
-                'author'   => $filter_author,
-                'category' => is_object_in_taxonomy($pt->name, 'category') ? $filter_cat : 0,
-                'tag'      => is_object_in_taxonomy($pt->name, 'post_tag') ? $filter_tag : 0,
-            ));
+            $result = $this->query_original_posts($pt->name, $target_languages, $page, $per_page, $this->service_filters($pt->name, $search, $filters), $filters);
 
             $posts_by_type[$pt->name] = array(
                 'label'        => $pt->label,
@@ -822,6 +910,43 @@ class LATWAITT_Admin {
         }
 
         return $posts_by_type;
+    }
+
+    /**
+     * The posts of one type that match the Pages screen's filters, not paged:
+     * what "select all that match" works from, so it is the same list the
+     * screen shows. By default posts with nothing to translate in the
+     * languages the filters ask for are left out (what a translation is
+     * queued from); an action that is not about translating, such as
+     * regenerating URL slugs, asks for every match.
+     *
+     * @param string[] $target_languages
+     * @param string   $post_type
+     * @param string   $search       Title search.
+     * @param array    $filters      normalize_post_filters() output.
+     * @param int      $limit        Most posts returned.
+     * @param bool     $needing_only Leave out posts with nothing left to translate.
+     * @return array{posts:array,total:int} Posts as the screen lists them,
+     *         including 'wanted_languages'; total is every post that matches,
+     *         which may be more than were returned.
+     */
+    public function get_matching_posts(array $target_languages, $post_type, $search, array $filters, $limit = 1000, $needing_only = true) {
+        $result = $this->query_original_posts(
+            (string) $post_type,
+            $target_languages,
+            1,
+            max(1, (int) $limit),
+            $this->service_filters((string) $post_type, $search, $filters),
+            $filters
+        );
+
+        $posts = $needing_only
+            ? array_values(array_filter($result['posts'], function ($post) {
+                return !empty($post['wanted_languages']);
+            }))
+            : $result['posts'];
+
+        return array('posts' => $posts, 'total' => (int) $result['total']);
     }
 
     /**
@@ -958,15 +1083,18 @@ class LATWAITT_Admin {
         $latwaitt_per_page_raw  = isset($_GET['per_page']) ? intval($_GET['per_page']) : 20;
         $latwaitt_per_page      = in_array($latwaitt_per_page_raw, array(20, 50, 100), true) ? $latwaitt_per_page_raw : 20;
         $latwaitt_queue_paged   = max(1, isset($_GET['queue_paged']) ? absint($_GET['queue_paged']) : 1);
-        $latwaitt_filter_status = isset($_GET['filter_status']) ? sanitize_text_field(wp_unslash($_GET['filter_status'])) : '';
-        $latwaitt_filter_author = isset($_GET['filter_author']) ? absint($_GET['filter_author']) : 0;
-        $latwaitt_filter_cat    = isset($_GET['filter_cat']) ? absint($_GET['filter_cat']) : 0;
-        $latwaitt_filter_tag    = isset($_GET['filter_tag']) ? absint($_GET['filter_tag']) : 0;
+        // The filters and the sort order, read the same way "select all that
+        // match" reads them.
+        $latwaitt_filters       = self::normalize_post_filters(wp_unslash($_GET), (array) $latwaitt_target_languages);
+        $latwaitt_filter_status = $latwaitt_filters['filter_status'];
+        $latwaitt_filter_author = $latwaitt_filters['filter_author'];
+        $latwaitt_filter_cat    = $latwaitt_filters['filter_cat'];
+        $latwaitt_filter_tag    = $latwaitt_filters['filter_tag'];
+        $latwaitt_filter_lang   = $latwaitt_filters['filter_lang'];
+        $latwaitt_filter_state  = $latwaitt_filters['filter_state'];
+        $latwaitt_orderby       = $latwaitt_filters['orderby'];
+        $latwaitt_order         = $latwaitt_filters['order'];
         // phpcs:enable WordPress.Security.NonceVerification.Recommended
-
-        if (!in_array($latwaitt_filter_status, array('', 'publish', 'draft'), true)) {
-            $latwaitt_filter_status = '';
-        }
 
         $latwaitt_post_types = $this->get_post_type_counts($latwaitt_target_languages);
 
@@ -996,14 +1124,16 @@ class LATWAITT_Admin {
                 $terms                      = get_terms(array('taxonomy' => 'category', 'hide_empty' => false, 'orderby' => 'name'));
                 $latwaitt_filter_categories = is_wp_error($terms) ? array() : $terms;
             } else {
-                $latwaitt_filter_cat = 0;
+                $latwaitt_filter_cat            = 0;
+                $latwaitt_filters['filter_cat'] = 0;
             }
 
             if ($latwaitt_pt_supports_tag) {
                 $terms                = get_terms(array('taxonomy' => 'post_tag', 'hide_empty' => false, 'orderby' => 'name', 'number' => 200));
                 $latwaitt_filter_tags = is_wp_error($terms) ? array() : $terms;
             } else {
-                $latwaitt_filter_tag = 0;
+                $latwaitt_filter_tag            = 0;
+                $latwaitt_filters['filter_tag'] = 0;
             }
         }
 
@@ -1015,10 +1145,7 @@ class LATWAITT_Admin {
                 $latwaitt_current_page,
                 $latwaitt_per_page,
                 $latwaitt_search_query,
-                $latwaitt_filter_status,
-                $latwaitt_filter_author,
-                $latwaitt_filter_cat,
-                $latwaitt_filter_tag
+                $latwaitt_filters
             );
         }
 
@@ -1071,6 +1198,8 @@ class LATWAITT_Admin {
         $latwaitt_language      = isset($_GET['language']) ? sanitize_text_field(wp_unslash($_GET['language'])) : '';
         $latwaitt_status_filter = isset($_GET['status_filter']) ? sanitize_text_field(wp_unslash($_GET['status_filter'])) : 'untranslated_any';
         $latwaitt_search        = isset($_GET['s']) ? sanitize_text_field(wp_unslash($_GET['s'])) : '';
+        $latwaitt_orderby       = isset($_GET['orderby']) ? sanitize_key(wp_unslash($_GET['orderby'])) : '';
+        $latwaitt_order         = isset($_GET['order']) && strtolower(sanitize_key(wp_unslash($_GET['order']))) === 'asc' ? 'asc' : 'desc';
         $latwaitt_placement     = isset($_GET['placement']) ? sanitize_key(wp_unslash($_GET['placement'])) : '';
         $latwaitt_show_noise    = isset($_GET['show_noise']) && absint(wp_unslash($_GET['show_noise'])) === 1;
         $latwaitt_paged         = max(1, isset($_GET['paged']) ? absint($_GET['paged']) : 1);
@@ -1081,6 +1210,10 @@ class LATWAITT_Admin {
 
         if (!in_array($latwaitt_string_type, $latwaitt_string_types, true)) {
             $latwaitt_string_type = !empty($latwaitt_string_types) ? $latwaitt_string_types[0] : LATWAITT_String_Translator::TYPE_REGULAR;
+        }
+
+        if (!in_array($latwaitt_orderby, array('string', 'domain'), true)) {
+            $latwaitt_orderby = '';
         }
 
         if (!in_array($latwaitt_status_filter, array('untranslated_any', 'translated_all', 'not_translated', 'machine', 'human', ''), true)) {
@@ -1135,6 +1268,8 @@ class LATWAITT_Admin {
                 'show_noise'   => $latwaitt_show_noise,
                 'target_langs' => $latwaitt_target_languages,
                 'ids'          => $latwaitt_only_ids,
+                'orderby'      => $latwaitt_orderby,
+                'order'        => $latwaitt_order,
                 'page'         => $latwaitt_paged,
                 'per_page'     => $latwaitt_per_page,
             ));
@@ -1153,6 +1288,8 @@ class LATWAITT_Admin {
             's'             => $latwaitt_search,
             'placement'     => $latwaitt_placement,
             'show_noise'    => $latwaitt_show_noise ? '1' : '',
+            'orderby'       => $latwaitt_orderby,
+            'order'         => $latwaitt_orderby !== '' ? $latwaitt_order : '',
             'paged'         => $latwaitt_paged,
         ), $latwaitt_base_url);
 

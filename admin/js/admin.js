@@ -883,6 +883,16 @@
                 return;
             }
 
+            // An add-on that draws a "select all that match the filters" bar
+            // answers here when that selection is on: it asks the question and
+            // queues through window.latwaittQueue itself. Prevent the default to
+            // take the request over.
+            var takeOver = $.Event('latwaitt:bulk-translate-selection');
+            $(document).trigger(takeOver, [info]);
+            if (takeOver.isDefaultPrevented()) {
+                return;
+            }
+
             var postType = info.context;
             var selected = selectedPosts(postType);
 
@@ -988,7 +998,7 @@
         /**
          * Queue translations via AJAX
          */
-        function queueTranslations(postIds, targetLanguages, $button, forceFull, againScope) {
+        function queueTranslations(postIds, targetLanguages, $button, forceFull, againScope, extraRequest) {
             // Disable button
             $button.prop('disabled', true);
             var originalHtml = $button.html();
@@ -996,21 +1006,31 @@
 
             eachQueuedLanguage(postIds, targetLanguages, markLanguageQueued);
 
+            var request = {
+                action: 'latwaitt_queue_translations',
+                post_ids: postIds.join(','),
+                target_languages: targetLanguages,
+                // True only from the Translate Again modal: the page's
+                // existing translations are replaced, not only the
+                // missing ones filled in — hand corrections too only
+                // with again_scope 'all'.
+                force_full: forceFull ? 1 : 0,
+                again_scope: forceFull ? againScope : '',
+                _wpnonce: latwaittAdmin.nonce
+            };
+
+            // A request that names its posts some other way (an add-on's
+            // "select all that match the filters") replaces the ids: postIds
+            // then only says which rows of this page to mark as queued.
+            if (extraRequest) {
+                delete request.post_ids;
+                $.extend(request, extraRequest);
+            }
+
             $.ajax({
                 url: latwaittAdmin.ajax_url,
                 type: 'POST',
-                data: {
-                    action: 'latwaitt_queue_translations',
-                    post_ids: postIds.join(','),
-                    target_languages: targetLanguages,
-                    // True only from the Translate Again modal: the page's
-                    // existing translations are replaced, not only the
-                    // missing ones filled in — hand corrections too only
-                    // with again_scope 'all'.
-                    force_full: forceFull ? 1 : 0,
-                    again_scope: forceFull ? againScope : '',
-                    _wpnonce: latwaittAdmin.nonce
-                },
+                data: request,
                 success: function(response) {
                     if (response.success) {
                         // Confirm in place rather than reloading. The job
@@ -1042,6 +1062,22 @@
                 }
             });
         }
+
+        /*
+         * For an add-on's scripts, which load after this one: queue posts with
+         * a request of their own. `posts(postIds, langs, $button, scope,
+         * extraRequest)` is queueTranslations(); extraRequest replaces the
+         * ids in the request ("select all that match the filters": see
+         * latwaitt_queue_translations_selection), and postIds are then only
+         * the rows of this page to mark as queued. `scope` is '' for a normal
+         * job, else 'machine', 'keep_latw' or 'all'.
+         */
+        window.latwaittQueue = {
+            posts: function(postIds, langs, $button, scope, extraRequest) {
+                var again = scope !== '' && scope !== null && scope !== undefined;
+                queueTranslations(postIds, langs, $button, again, again ? scope : '', extraRequest);
+            }
+        };
 
         // ========================================
         // TRANSLATE AGAIN MODAL
@@ -2284,7 +2320,7 @@
                 return;
             }
 
-            var filterFields = ['filter_status', 'filter_author', 'filter_cat', 'filter_tag'];
+            var filterFields = ['filter_status', 'filter_author', 'filter_cat', 'filter_tag', 'filter_lang', 'filter_state'];
 
             try {
                 var urlParams   = new URLSearchParams(window.location.search);

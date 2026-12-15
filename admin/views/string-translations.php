@@ -22,6 +22,8 @@ if (!defined('ABSPATH')) exit;
  * @var bool   $latwaitt_is_gettext
  * @var string $latwaitt_status_filter
  * @var string $latwaitt_search
+ * @var string $latwaitt_orderby
+ * @var string $latwaitt_order
  * @var string $latwaitt_placement
  * @var bool   $latwaitt_show_noise
  * @var int    $latwaitt_paged
@@ -41,7 +43,11 @@ $latwaitt_type_labels = array(
 $latwaitt_total       = isset($latwaitt_strings_data['total']) ? (int) $latwaitt_strings_data['total'] : 0;
 $latwaitt_total_pages = isset($latwaitt_strings_data['total_pages']) ? (int) $latwaitt_strings_data['total_pages'] : 0;
 
-$latwaitt_pag_base = add_query_arg(array(
+$latwaitt_orderby   = isset($latwaitt_orderby) ? $latwaitt_orderby : '';
+$latwaitt_order     = isset($latwaitt_order) ? $latwaitt_order : 'desc';
+$latwaitt_sort_args = $latwaitt_orderby !== '' ? array('orderby' => $latwaitt_orderby, 'order' => $latwaitt_order) : array();
+
+$latwaitt_pag_base = add_query_arg(array_merge(array(
     'page'          => 'latwaitt-string-translations',
     'string_type'   => $latwaitt_string_type,
     'domain'        => $latwaitt_domain,
@@ -51,7 +57,27 @@ $latwaitt_pag_base = add_query_arg(array(
     'placement'     => $latwaitt_placement,
     'show_noise'    => !empty($latwaitt_show_noise) ? '1' : '',
     'per_page'      => $latwaitt_per_page,
-), admin_url('admin.php'));
+), $latwaitt_sort_args), admin_url('admin.php'));
+
+// Column header that sorts the list. The column in use shows its direction;
+// the first click sorts A to Z, the next one reverses it. Every other
+// filter is carried along.
+$latwaitt_sort_header = function ($latwaitt_key, $latwaitt_label, $latwaitt_class) use ($latwaitt_orderby, $latwaitt_order, $latwaitt_pag_base) {
+    $latwaitt_is_active  = $latwaitt_orderby === $latwaitt_key;
+    $latwaitt_next_order = $latwaitt_is_active && $latwaitt_order === 'asc' ? 'desc' : 'asc';
+    $latwaitt_th_class   = $latwaitt_class . ' ' . ($latwaitt_is_active ? 'sorted ' . $latwaitt_order : 'sortable asc');
+    $latwaitt_aria       = $latwaitt_is_active ? ($latwaitt_order === 'asc' ? 'ascending' : 'descending') : 'none';
+    // A new order starts on the first page.
+    $latwaitt_url        = add_query_arg(array('orderby' => $latwaitt_key, 'order' => $latwaitt_next_order, 'paged' => 1), $latwaitt_pag_base);
+    ?>
+    <th scope="col" class="manage-column <?php echo esc_attr($latwaitt_th_class); ?>" aria-sort="<?php echo esc_attr($latwaitt_aria); ?>">
+        <a href="<?php echo esc_url($latwaitt_url); ?>">
+            <span><?php echo esc_html($latwaitt_label); ?></span>
+            <span class="sorting-indicators"><span class="sorting-indicator asc" aria-hidden="true"></span><span class="sorting-indicator desc" aria-hidden="true"></span></span>
+        </a>
+    </th>
+    <?php
+};
 
 // The filters as the queue handler reads them back for "select all that
 // match" (LATWAITT_Ajax_Handler::matching_string_ids()).
@@ -135,6 +161,9 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
             <form method="get" id="latwaitt-filter-form">
                 <input type="hidden" name="page" value="latwaitt-string-translations">
                 <input type="hidden" name="string_type" value="<?php echo esc_attr($latwaitt_string_type); ?>">
+                <?php foreach ($latwaitt_sort_args as $latwaitt_sort_key => $latwaitt_sort_value): ?>
+                <input type="hidden" name="<?php echo esc_attr($latwaitt_sort_key); ?>" value="<?php echo esc_attr($latwaitt_sort_value); ?>">
+                <?php endforeach; ?>
 
                 <label class="screen-reader-text" for="string-search-input"><?php esc_html_e('Search', 'latw-ai-translation-for-translatepress'); ?></label>
                 <input type="search" class="latwaitt-filter-search" id="string-search-input" name="s" value="<?php echo esc_attr($latwaitt_search); ?>" placeholder="<?php esc_attr_e('Search strings…', 'latw-ai-translation-for-translatepress'); ?>">
@@ -203,7 +232,7 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                 <input type="submit" class="button" value="<?php esc_attr_e('Filter', 'latw-ai-translation-for-translatepress'); ?>">
 
                 <?php if ($latwaitt_has_filters || $latwaitt_search !== ''): ?>
-                <a href="<?php echo esc_url($latwaitt_clear_url); ?>" class="button latwaitt-clear-filters">
+                <a href="<?php echo esc_url(add_query_arg($latwaitt_sort_args, $latwaitt_clear_url)); ?>" class="button latwaitt-clear-filters">
                     <?php esc_html_e('Clear Filters', 'latw-ai-translation-for-translatepress'); ?>
                 </a>
                 <?php endif; ?>
@@ -278,8 +307,12 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                         <td class="manage-column column-cb check-column">
                             <input type="checkbox" id="latwaitt-strings-select-all">
                         </td>
-                        <th scope="col" class="manage-column column-primary"><?php esc_html_e('String', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <?php $latwaitt_sort_header('string', __('String', 'latw-ai-translation-for-translatepress'), 'column-primary'); ?>
+                        <?php if ($latwaitt_is_gettext): ?>
+                        <?php $latwaitt_sort_header('domain', __('Domain', 'latw-ai-translation-for-translatepress'), ''); ?>
+                        <?php else: ?>
                         <th scope="col" class="manage-column" style="width:180px;"><?php esc_html_e('Domain', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <?php endif; ?>
                         <th scope="col" class="manage-column column-source-lang" style="width:120px;"><?php esc_html_e('Source Language', 'latw-ai-translation-for-translatepress'); ?></th>
                         <th scope="col" class="manage-column column-missing-langs"><?php esc_html_e('Target Languages', 'latw-ai-translation-for-translatepress'); ?></th>
                     </tr>
@@ -358,8 +391,12 @@ $latwaitt_render_pagination = function ($latwaitt_show_size = true) use (
                         <td class="manage-column column-cb check-column">
                             <input type="checkbox" id="latwaitt-strings-select-all-foot">
                         </td>
-                        <th scope="col" class="manage-column column-primary"><?php esc_html_e('String', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <?php $latwaitt_sort_header('string', __('String', 'latw-ai-translation-for-translatepress'), 'column-primary'); ?>
+                        <?php if ($latwaitt_is_gettext): ?>
+                        <?php $latwaitt_sort_header('domain', __('Domain', 'latw-ai-translation-for-translatepress'), ''); ?>
+                        <?php else: ?>
                         <th scope="col" class="manage-column"><?php esc_html_e('Domain', 'latw-ai-translation-for-translatepress'); ?></th>
+                        <?php endif; ?>
                         <th scope="col" class="manage-column column-source-lang"><?php esc_html_e('Source Language', 'latw-ai-translation-for-translatepress'); ?></th>
                         <th scope="col" class="manage-column column-missing-langs"><?php esc_html_e('Target Languages', 'latw-ai-translation-for-translatepress'); ?></th>
                     </tr>

@@ -278,9 +278,10 @@ class LATWAITT_AJAX_Handler {
      * @param array  $staged {staged:int, already:int}
      * @param array  $errors Reasons some items were left out.
      * @param string $where  For the log.
+     * @param int    $left   Items a "select all" run did not reach (its limit), still to be queued.
      * @throws Exception When nothing was recorded and nothing was already waiting.
      */
-    private function respond_requested(array $staged, array $errors, $where) {
+    private function respond_requested(array $staged, array $errors, $where, $left = 0) {
         $added   = (int) $staged['staged'];
         $already = (int) $staged['already'];
         $errors  = array_values(array_unique($errors));
@@ -321,6 +322,14 @@ class LATWAITT_AJAX_Handler {
             }
         }
 
+        if ($left > 0) {
+            $message .= ' ' . sprintf(
+                /* translators: %d: number of selected items that were not queued in this run */
+                _n('%d more item matches and was not queued in this run. Run it again to queue it.', '%d more items match and were not queued in this run. Run it again to queue them.', (int) $left, 'latw-ai-translation-for-translatepress'),
+                (int) $left
+            );
+        }
+
         wp_send_json_success(array(
             'message'               => $message,
             'queued_count'          => $added,
@@ -328,6 +337,7 @@ class LATWAITT_AJAX_Handler {
             // Whether a page needs anything is found out when it is prepared;
             // nothing is known about that yet.
             'up_to_date_count'      => 0,
+            'left'                  => (int) $left,
             'errors'                => $errors,
         ));
     }
@@ -370,8 +380,55 @@ class LATWAITT_AJAX_Handler {
             $keep_latw        = $keep_corrections && $again_scope === 'keep_latw';
             // phpcs:enable WordPress.Security.NonceVerification.Missing
 
-            if (empty($post_ids) || empty($target_languages)) {
+            /**
+             * Which posts to queue, when the request does not name them.
+             *
+             * "Select all N pages that match the filters" sends the filters
+             * instead of every id; an add-on that draws that bar lists the
+             * matches again here, on the server, and answers with what to
+             * queue. This plugin has no such feature, so on its own nothing
+             * answers and a request without post ids is refused below.
+             *
+             * Return null to leave the request as it is, a WP_Error to stop it
+             * with its message, or [ 'groups' => [ [ 'ids' => int[], 'langs' =>
+             * string[] ], … ], 'left' => int ] — the posts and the languages to
+             * queue for them, and how many matching posts were not reached
+             * this run. The same checks and the same scope (`force_full`,
+             * `again_scope`) apply to every group.
+             *
+             * @param array|WP_Error|null $selection Null.
+             * @param array               $request   Unslashed $_POST; read and sanitize what you need.
+             * @param string[]            $target_languages The languages ticked on the page.
+             */
+            $selection = apply_filters('latwaitt_queue_translations_selection', null, wp_unslash($_POST), $target_languages); // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- verified in authorize(); the add-on sanitizes what it reads
+
+            if (is_wp_error($selection)) {
+                throw new Exception(esc_html($selection->get_error_message()));
+            }
+
+            $left           = 0;
+            $from_selection = is_array($selection) && isset($selection['groups']) && is_array($selection['groups']);
+
+            if ($from_selection) {
+                $groups = array();
+                foreach ($selection['groups'] as $group) {
+                    $group_ids   = isset($group['ids']) ? array_map('intval', (array) $group['ids']) : array();
+                    $group_langs = isset($group['langs']) ? array_map('strval', (array) $group['langs']) : array();
+                    if (!empty($group_ids) && !empty($group_langs)) {
+                        $groups[] = array('ids' => $group_ids, 'langs' => $group_langs);
+                    }
+                }
+                $left = isset($selection['left']) ? max(0, (int) $selection['left']) : 0;
+            } else {
+                $groups = array(array('ids' => $post_ids, 'langs' => $target_languages));
+            }
+
+            if (empty($target_languages) || (!$from_selection && empty($post_ids))) {
                 throw new Exception(esc_html__('Invalid parameters', 'latw-ai-translation-for-translatepress'));
+            }
+
+            if ($from_selection && empty($groups)) {
+                throw new Exception(esc_html__('None of the pages that match has anything left to translate in the ticked languages.', 'latw-ai-translation-for-translatepress'));
             }
 
             if ($keep_latw) {
@@ -379,8 +436,11 @@ class LATWAITT_AJAX_Handler {
             }
 
             $this->logger->info('queue_translations: request received', array(
-                'posts'            => count($post_ids),
+                'posts'            => array_sum(array_map(function ($group) {
+                    return count($group['ids']);
+                }, $groups)),
                 'languages'        => count($target_languages),
+                'select_all'       => $from_selection,
                 'force_full'       => $force_full,
                 'keep_corrections' => $keep_corrections,
                 'keep_latw'        => $keep_latw,
@@ -391,10 +451,12 @@ class LATWAITT_AJAX_Handler {
             $source_lang = LATWAITT_TRP_Service::get_default_language();
 
             $pairs = array();
-            foreach ($post_ids as $post_id) {
-                foreach ($target_languages as $target_lang) {
-                    if ($target_lang !== $source_lang) {
-                        $pairs[] = array('type' => (string) get_post_type($post_id), 'id' => (string) $post_id, 'locale' => $target_lang, 'label' => get_the_title($post_id));
+            foreach ($groups as $group) {
+                foreach ($group['ids'] as $post_id) {
+                    foreach ($group['langs'] as $target_lang) {
+                        if ($target_lang !== $source_lang) {
+                            $pairs[] = array('type' => (string) get_post_type($post_id), 'id' => (string) $post_id, 'locale' => $target_lang, 'label' => get_the_title($post_id));
+                        }
                     }
                 }
             }
@@ -402,33 +464,39 @@ class LATWAITT_AJAX_Handler {
 
             $errors = array();
 
-            // Languages the dispatcher would refuse are refused here, once.
-            $languages = array();
-            foreach (array_unique($target_languages) as $target_lang) {
-                if ($target_lang === $source_lang) {
-                    continue;
-                }
-                if (!LATWAITT_TRP_Service::is_translation_language($target_lang)) {
-                    $errors[] = $this->language_not_configured_message($target_lang);
-                    continue;
-                }
-                $languages[] = $target_lang;
-            }
-
-            // Posts that no longer exist are left out, as the dispatcher would.
-            $existing = $this->existing_post_ids($post_ids);
-            if (count($existing) < count(array_unique($post_ids))) {
-                $errors[] = __('Post not found.', 'latw-ai-translation-for-translatepress');
-            }
-
             // Nothing is prepared here: the requests are recorded and the cron
             // prepares them (LATWAITT_Request_Queue), so the browser window
             // does not have to stay open and a long selection cannot run into
             // the PHP time limit.
             $again_mode = !$force_full ? '' : (!$keep_corrections ? LATWAITT_TRP_Service::MODE_AGAIN : ($keep_latw ? LATWAITT_TRP_Service::MODE_AGAIN_KEEP_LATW : LATWAITT_TRP_Service::MODE_AGAIN_MACHINE));
-            $staged     = LATWAITT_Request_Queue::stage('trp_page_job', $existing, $languages, $again_mode);
+            $staged     = array('staged' => 0, 'already' => 0);
 
-            $this->respond_requested($staged, $errors, 'queue_translations');
+            foreach ($groups as $group) {
+                // Languages the dispatcher would refuse are refused here, once.
+                $languages = array();
+                foreach (array_unique($group['langs']) as $target_lang) {
+                    if ($target_lang === $source_lang) {
+                        continue;
+                    }
+                    if (!LATWAITT_TRP_Service::is_translation_language($target_lang)) {
+                        $errors[] = $this->language_not_configured_message($target_lang);
+                        continue;
+                    }
+                    $languages[] = $target_lang;
+                }
+
+                // Posts that no longer exist are left out, as the dispatcher would.
+                $existing = $this->existing_post_ids($group['ids']);
+                if (count($existing) < count(array_unique($group['ids']))) {
+                    $errors[] = __('Post not found.', 'latw-ai-translation-for-translatepress');
+                }
+
+                $result            = LATWAITT_Request_Queue::stage('trp_page_job', $existing, $languages, $again_mode);
+                $staged['staged'] += (int) $result['staged'];
+                $staged['already'] += (int) $result['already'];
+            }
+
+            $this->respond_requested($staged, $errors, 'queue_translations', $left);
 
         } catch (Throwable $e) {
             $this->bail($e, 'queue_translations');

@@ -22,6 +22,11 @@
  *                                 page yet: selectable, no icon or count)
  * - $latwaitt_lc_cb_class  string css class for the per-language checkbox
  * - $latwaitt_lc_all_class string css class for the "all languages" checkbox
+ * - $latwaitt_lc_wanted    array  optional: language codes to start ticked
+ *                                 (the Pages screen narrows them by its
+ *                                 Language and Translation state filters).
+ *                                 Without it every language that still has
+ *                                 work starts ticked. Unset after use.
  * - $latwaitt_lc_preview   array  optional: [ type => 'post'|'term', taxonomy? ]
  *                                 adds the read-only strings preview button
  *                                 (admin.js). Unset after use, so the next
@@ -48,6 +53,7 @@ $latwaitt_lc_id_value = isset($latwaitt_lc_string_id) ? $latwaitt_lc_string_id :
 // "All languages" mirrors the per-language defaults: it is ticked when every
 // box that can be ticked is, so one finished language leaves it unticked, and
 // it is disabled when no box can be ticked at all (every job already running).
+$latwaitt_lc_wanted      = isset($latwaitt_lc_wanted) && is_array($latwaitt_lc_wanted) ? $latwaitt_lc_wanted : null;
 $latwaitt_lc_any_enabled = false;
 $latwaitt_lc_all_needed  = true;
 foreach ($latwaitt_lc_langs as $latwaitt_lc_lang) {
@@ -55,7 +61,7 @@ foreach ($latwaitt_lc_langs as $latwaitt_lc_lang) {
         continue;
     }
     $latwaitt_lc_any_enabled = true;
-    if ($latwaitt_lc_lang['state'] === 'translated') {
+    if ($latwaitt_lc_wanted === null ? $latwaitt_lc_lang['state'] === 'translated' : !in_array($latwaitt_lc_lang['code'], $latwaitt_lc_wanted, true)) {
         $latwaitt_lc_all_needed = false;
     }
 }
@@ -113,7 +119,7 @@ foreach ($latwaitt_lc_langs as $latwaitt_lc_lang) {
                    value="<?php echo esc_attr($latwaitt_lc_lang['code']); ?>"
                    <?php echo $latwaitt_lc_active ? ' data-active-status="' . esc_attr($latwaitt_lc_queue) . '"' : ''; ?>
                    <?php disabled($latwaitt_lc_active); ?>
-                   <?php checked(!$latwaitt_lc_active && $latwaitt_lc_state !== 'translated'); ?>>
+                   <?php checked(!$latwaitt_lc_active && ($latwaitt_lc_wanted === null ? $latwaitt_lc_state !== 'translated' : in_array($latwaitt_lc_lang['code'], $latwaitt_lc_wanted, true))); ?>>
             <?php echo esc_html($latwaitt_lc_lang['label']); ?>
             <?php if ($latwaitt_lc_class !== ''): ?>
                 <span class="latwaitt-lang-state <?php echo esc_attr($latwaitt_lc_class); ?>" aria-hidden="true"></span>
@@ -148,4 +154,4 @@ foreach ($latwaitt_lc_langs as $latwaitt_lc_lang) {
     <?php endif; ?>
 </div>
 <?php
-unset($latwaitt_lc_preview);
+unset($latwaitt_lc_preview, $latwaitt_lc_wanted);

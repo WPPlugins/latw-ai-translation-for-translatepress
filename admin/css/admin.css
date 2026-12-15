@@ -1357,6 +1357,16 @@
 .latwaitt-translations-panel .wp-list-table .column-date { width: 11%; }
 .latwaitt-translations-panel .wp-list-table .column-actions { width: 10%; }
 
+/* Sortable column headers: keep the title in the column's own colour */
+.latwaitt-translations-panel .wp-list-table th.sortable a,
+.latwaitt-translations-panel .wp-list-table th.sorted a {
+    display: inline-flex;
+    align-items: center;
+    gap: 2px;
+    color: inherit;
+    text-decoration: none;
+}
+
 /* Panel: filter bar + toolbar + table in one card */
 .latwaitt-translations-panel,
 #latwaitt-tax-translation-container:has(table) {
