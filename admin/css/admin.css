@@ -2262,6 +2262,13 @@ body.latwaitt-ui .wrap .button .dashicons {
     background: rgba(10, 10, 11, .05);
     color: #0A0A0B;
 }
+/* A text button that also closes the window (Close, Cancel in a footer):
+   it keeps the class for the close handlers, not the size of the × icon.
+   The .button rule sets padding and type but no width or height. */
+.latwaitt-modal .button.latwaitt-modal-close {
+    width: auto;
+    height: auto;
+}
 .latwaitt-modal-close:focus-visible {
     box-shadow: 0 0 0 3px rgba(0, 111, 238, .22);
     outline: 0;

@@ -28,6 +28,70 @@
         } catch (err) {}
     }
 
+    // ========================================
+    // A REQUEST THAT GOT NO USABLE ANSWER
+    // ========================================
+
+    /**
+     * The message for an AJAX request that failed: "The request failed: …"
+     * with what can be told about it, so a report from a site says more than
+     * jQuery's bare "error".
+     *
+     * In order: the server's own message when it answered with a JSON error
+     * (with the HTTP status after it), else the HTTP status and its reason
+     * phrase (empty under HTTP/2, which is why the status number is always
+     * shown), else no answer at all (timeout, connection dropped). The
+     * request ID a proxy put on the answer (Cloudflare's cf-ray, or
+     * x-request-id) is added when there is one, for the host's support.
+     *
+     * Global (window.latwaittRequestError) because the other screens' scripts
+     * and the add-on's use it; each keeps a fallback for when it is missing.
+     *
+     * @param {jqXHR}  xhr
+     * @param {string} textStatus  jQuery's: "error", "timeout", "abort", "parsererror".
+     * @param {string} errorThrown The reason phrase, often empty.
+     * @return {string}
+     */
+    function latwaittRequestError(xhr, textStatus, errorThrown) {
+        var i18n   = (window.latwaittAdmin && window.latwaittAdmin.i18n) || {};
+        var text   = function(key, fallback) { return i18n[key] || fallback; };
+        var status = xhr && xhr.status ? parseInt(xhr.status, 10) : 0;
+        var json   = xhr && xhr.responseJSON;
+        var detail = '';
+
+        if (json && json.data && typeof json.data.message === 'string' && json.data.message !== '') {
+            detail = json.data.message + (status ? ' (HTTP ' + status + ')' : '');
+        } else if (status) {
+            detail = 'HTTP ' + status + (errorThrown ? ' ' + errorThrown : '');
+        } else if (textStatus === 'timeout') {
+            detail = text('requestTimeout', 'the server did not answer in time');
+        } else if (textStatus === 'parsererror') {
+            detail = text('requestUnreadable', 'the server’s answer could not be read');
+        } else {
+            detail = text('requestNoAnswer', 'no answer from the server (the connection was closed or blocked)');
+        }
+
+        if (status && textStatus === 'parsererror') {
+            detail += ', ' + text('requestUnreadable', 'the server’s answer could not be read');
+        }
+
+        var requestId = '';
+        if (xhr && typeof xhr.getResponseHeader === 'function') {
+            try {
+                requestId = xhr.getResponseHeader('cf-ray') || xhr.getResponseHeader('x-request-id') || '';
+            } catch (err) {
+                requestId = '';
+            }
+        }
+        if (requestId) {
+            detail += ' · ' + text('requestId', 'request ID %s').replace('%s', requestId);
+        }
+
+        return text('requestFailed', 'The request failed: %s').replace('%s', detail);
+    }
+
+    window.latwaittRequestError = latwaittRequestError;
+
     /**
      * The remembered value if the select still offers it as an enabled option.
      */
@@ -708,10 +772,11 @@
         }
 
         /**
-         * Message for a request that never got a JSON answer.
+         * Message for a request that never got a JSON answer
+         * (latwaittRequestError(), at the top of this file).
          */
-        function latwaittRequestFailed(error, status) {
-            return latwaittText('requestFailed', 'The request failed: %s').replace('%s', error || status || '?');
+        function latwaittRequestFailed(xhr, status, error) {
+            return latwaittRequestError(xhr, status, error);
         }
 
         /**
@@ -1053,7 +1118,7 @@
                     }
                 },
                 error: function(xhr, status, error) {
-                    latwaittNotice(latwaittRequestFailed(error, status), 'error', $button);
+                    latwaittNotice(latwaittRequestFailed(xhr, status, error), 'error', $button);
                     // Re-enable button and checkboxes on error
                     $button.prop('disabled', false);
                     $button.html(originalHtml);
@@ -1340,7 +1405,7 @@
                     if ($loadBtn) $loadBtn.prop('disabled', false).text(latwaittText('loadPages', 'Load Pages'));
                 },
                 error: function(xhr, status, error) {
-                    latwaittNotice(latwaittRequestFailed(error, status), 'error', $latwaittRetranslateStep1);
+                    latwaittNotice(latwaittRequestFailed(xhr, status, error), 'error', $latwaittRetranslateStep1);
                     if ($loadBtn) $loadBtn.prop('disabled', false).text(latwaittText('loadPages', 'Load Pages'));
                 }
             });
@@ -1482,7 +1547,7 @@
                     applyRetranslateSelection($latwaittRetranslateRows);
                 },
                 error: function(xhr, status, error) {
-                    latwaittNotice(latwaittRequestFailed(error, status), 'error', $link);
+                    latwaittNotice(latwaittRequestFailed(xhr, status, error), 'error', $link);
                     $link.prop('disabled', false);
                 }
             });
@@ -1553,7 +1618,7 @@
                     }
                 },
                 error: function(xhr, status, error) {
-                    latwaittNotice(latwaittRequestFailed(error, status), 'error', $button);
+                    latwaittNotice(latwaittRequestFailed(xhr, status, error), 'error', $button);
                     $button.prop('disabled', false).html(originalHtml);
                 }
             });
@@ -1659,7 +1724,7 @@
                 },
                 error: function(xhr, status, error) {
                     $button.prop('disabled', false).html(originalHtml);
-                    latwaittNotice(latwaittRequestFailed(error, status), 'error', $button);
+                    latwaittNotice(latwaittRequestFailed(xhr, status, error), 'error', $button);
                 }
             });
         }
@@ -1768,7 +1833,7 @@
                             }
                         },
                         error: function(xhr, st, err) {
-                            latwaittNotice(latwaittRequestFailed(err, st), 'error', $btn);
+                            latwaittNotice(latwaittRequestFailed(xhr, st, err), 'error', $btn);
                             $btn.prop('disabled', false);
                             $status.text('');
                         }
@@ -1863,8 +1928,8 @@
                     html += '</tbody></table>';
                     $('#latwaitt-string-batch-body').html(html);
                 },
-                error: function(_x, _s, err){
-                    $('#latwaitt-string-batch-body').html('<p class="latwaitt-text-error">' + escHtml(latwaittText('requestFailed', 'The request failed: %s').replace('%s', err)) + '</p>');
+                error: function(xhr, st, err){
+                    $('#latwaitt-string-batch-body').html('<p class="latwaitt-text-error">' + escHtml(latwaittRequestFailed(xhr, st, err)) + '</p>');
                 }
             });
         });
@@ -2021,9 +2086,9 @@
                     $slug.hide().empty();
                 }
                 renderPreview();
-            }).fail(function(_x, st, err) {
+            }).fail(function(xhr, st, err) {
                 if (st === 'abort') return;
-                $m.find('.latwaitt-preview-table').html('<p class="latwaitt-text-error">' + escHtml(latwaittText('requestFailed', 'The request failed: %s').replace('%s', err || st)) + '</p>');
+                $m.find('.latwaitt-preview-table').html('<p class="latwaitt-text-error">' + escHtml(latwaittRequestFailed(xhr, st, err)) + '</p>');
             });
         }
 
@@ -2191,7 +2256,7 @@
                     latwaittRefreshQueue();
                 },
                 error: function(xhr, status, error) {
-                    latwaittNotice(latwaittRequestFailed(error, status), 'error', $button);
+                    latwaittNotice(latwaittRequestFailed(xhr, status, error), 'error', $button);
                     $button.prop('disabled', false).text(latwaittText('cancel', 'Cancel'));
                 }
             });
@@ -2224,7 +2289,7 @@
                     }
                 },
                 error: function(xhr, status, error) {
-                    latwaittNotice(latwaittRequestFailed(error, status), 'error', $button);
+                    latwaittNotice(latwaittRequestFailed(xhr, status, error), 'error', $button);
                 },
                 complete: function() {
                     $button.prop('disabled', false);

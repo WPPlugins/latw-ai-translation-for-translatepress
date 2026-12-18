@@ -935,10 +935,11 @@ class LATWAITT_TRP_Service {
     /**
      * Strings of a post that TranslatePress collected but does not link to
      * it, and that its page job carries all the same: the product's short
-     * description (LATWAITT_Short_Description_Strings), then the texts of
-     * its images (LATWAITT_Image_Strings). Both are found by reading
-     * WordPress and matching TranslatePress's originals exactly; nothing
-     * changes in what TranslatePress collects or renders.
+     * description (LATWAITT_Short_Description_Strings), the post's excerpt as
+     * lists show it (LATWAITT_Excerpt_Strings), then the texts of its images
+     * (LATWAITT_Image_Strings) and its SEO texts (LATWAITT_SEO_Strings). All
+     * are found by reading WordPress and matching TranslatePress's originals;
+     * nothing changes in what TranslatePress collects or renders.
      *
      * Some may be linked to the post as well (an image caption inside the
      * content); callers that count leave those out
@@ -949,6 +950,9 @@ class LATWAITT_TRP_Service {
      */
     public static function extra_page_originals($post_id) {
         $originals = LATWAITT_Short_Description_Strings::originals_for_post($post_id);
+
+        // Lists (blog page, archives, search) print the excerpt, not the post.
+        $originals += LATWAITT_Excerpt_Strings::originals_for_post($post_id);
 
         // Settings → Translation → Image Texts.
         if (LATWAITT_Image_Strings::translate_with_pages()) {

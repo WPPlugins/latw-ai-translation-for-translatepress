@@ -3,7 +3,7 @@ Contributors: szymon0zawadzki
 Tags: translatepress, ai translation, automatic translation, auto translate, openai
 Requires at least: 6.2
 Tested up to: 7.2
-Stable tag: 1.4.2
+Stable tag: 1.4.3
 Requires PHP: 7.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -61,6 +61,7 @@ Whatever TranslatePress itself collects and lets you translate:
 * Page content: text, headings, buttons, image captions and titles, whichever theme or page builder rendered them. Image alt texts too when TranslatePress's SEO Pack add-on collects them
 * Interface strings of your theme and plugins (gettext), by text domain
 * Page titles and meta descriptions, as TranslatePress collects them
+* Post excerpts as blog pages, archives and search results show them, translated together with the post
 * URL slugs of pages, products, posts and categories, when TranslatePress's SEO Pack add-on is active: made from the translated title, and only where a page has no translated slug yet
 
 **Engines**
@@ -74,11 +75,11 @@ Whatever TranslatePress itself collects and lets you translate:
 
 * TranslatePress translation engine: translate new text on the fly as pages are opened
 * Pages screen: untranslated strings per page and per language, one-click translation into several languages. Filter by language and by translation state (not translated yet, outdated), and sort by title or last modified date
-* Translate Again: translate a finished page again, replacing its machine translations and keeping your hand corrections, replacing only the machine translations LATW did not make, or replacing everything from scratch. Its window lists 20, 50, 100 or 200 pages at a time
-* Preview strings: next to the languages of every page and taxonomy term, see each string with its translation and who made it (not translated, translated automatically, translated with LATW, translated by hand), and which strings a translation would send in each mode, before anything is sent
+* Translate Again: translate a finished page again, replacing its machine translations, only the ones LATW did not make, or everything from scratch
+* Preview strings: for every page and taxonomy term, each string with its translation and who made it, and which strings a translation would send, before anything is sent
 * String Translation screen: page strings and theme and plugin strings, translated in batches. Filter for text shared by the whole site (sidebar, menus, header, footer) or for image texts (alt texts, captions, titles), select everything that matches, and translate it again with the same choices as on the Pages screen
-* Media screen: your Media Library images with their alt text, caption and where they are used, and, for each language, how many of their texts are translated. Filter by where an image is used or by translation status, sort and search, preview every text of an image with its translations, and translate many images at once. A text shared by several images is translated once
-* URL slugs: with TranslatePress's SEO Pack, a translated page or category gets a slug made from its translated title. Existing translated slugs are never changed by a translation. Switch it off under Settings > Translation > URL slugs. Regenerate existing slugs from the translated titles on purpose *(Pro)*
+* Media screen: your Media Library images with their alt texts and captions, where they are used and how much of them is translated in each language. Filter, preview and translate many images at once; a text shared by several images is translated once
+* URL slugs: existing translated slugs are never changed by a translation. Switch it off under Settings > Translation > URL slugs. Regenerate existing slugs on purpose *(Pro)*
 * Image texts: translated together with the page by default. Switch that off under Settings > Translation to translate pages first and their images' texts later, from the String Translation screen
 * **Translate with AI** in the TranslatePress visual editor: fill a single translation, check it, then save
 * Processing modes: Synchronous, Background and Batch at roughly half the price (OpenAI)
@@ -89,7 +90,7 @@ Whatever TranslatePress itself collects and lets you translate:
 
 **Control and cost**
 
-* Hand corrections are kept: a normal translation only fills in strings with no translation. Translate Again keeps them too, unless you choose to replace everything, and it says so before it starts. With Pro, an assistant connected over MCP can correct a string you name, and replaces a hand correction only when you confirm it
+* Hand corrections are kept, unless you choose to replace everything with Translate Again, which says so before it starts. With Pro, an assistant connected over MCP replaces a hand correction only when you confirm it
 * Website description: tell the model once what your site is about, and every translation uses it
 * Custom prompt and glossary to control tone and lock terminology *(Pro)*
 * The cost of every job is recorded, priced against the engine and model that produced it
@@ -136,18 +137,6 @@ LATW Cloud is a good fit if:
 * WP-Cron doesn't run reliably on your site,
 * your server is small and you don't want translations to load it,
 * you want to manage translations for several sites from one dashboard.
-
-**Connecting.** Under AI Translation → Settings → General, pick LATW Cloud as the engine and click **Connect with LATW**. A window opens where you sign in to your LATW account and authorize the site. The plugin does the rest and checks that LATW Cloud can reach your site. No Pro licence is needed.
-
-**What it translates.** The pages you translate from the Pages screen, the strings you send from the String Translation screen, and, started from LATW Cloud itself, whole pages and the theme and plugin strings of any text domain. The model, LATW Credits or your own API key, the prompt, the glossary, the website description and the target languages are set per site in LATW Cloud. As with every engine, a normal translation never overwrites a string you corrected by hand. "Translate again" in LATW Cloud translates the whole page or text domain from scratch, the same as Translate Again with "Everything, from scratch" on the Pages screen, and replaces your hand corrections too.
-
-**What changes while connected.** LATW Cloud works in jobs rather than while a page loads. Translating new text as visitors open pages (this plugin as TranslatePress's automatic translation engine) and the Translate with AI button in the TranslatePress editor are therefore paused. New text on a page stays untranslated until you translate the page from the Pages screen or from LATW Cloud. Everything comes back as it was when you disconnect.
-
-**Requirements.** The site must be reachable from the internet. If a security plugin, firewall or password protection blocks access, LATW Cloud tells you when you connect or click Test connection.
-
-**Your data.** LATW Cloud does not store your source texts. They are processed only while a translation is running. Finished translations are written straight back to your site. A translation is stored on LATW's servers only when your site can't be reached at that moment. In that case it is kept for up to 7 days until it can be delivered, and then deleted.
-
-**Cost.** LATW Cloud prices each job by the number of words and charges it in LATW Credits, or your provider bills you directly if you use your own API key in LATW Cloud. Current prices are at [latw.ai/cloud](https://latw.ai/cloud/). Translations made by LATW Cloud show as "LATW Cloud" in this plugin's History.
 
 = Other LATW Translation Plugins =
 
@@ -196,7 +185,7 @@ Content is sent only to the engine you selected in the plugin settings. For batc
 
 **LATW Cloud**
 
-Only when you connect the site to it. LATW's servers then read the text of the items you translate from your site through the WordPress REST API, have it translated by the AI model chosen for the site, and write the translation back (see LATW Cloud above).
+Only when you connect the site to it. LATW's servers then read the text of the items you translate from your site through the WordPress REST API, have it translated by the AI model chosen for the site, and write the translation back.
 
 * Service URL: [https://app.latw.ai/](https://app.latw.ai/)
 * Privacy Policy: [https://latw.ai/privacy-policy/](https://latw.ai/privacy-policy/)
@@ -280,7 +269,7 @@ It depends on the engine and the volume. You pay the provider directly, at their
 
 = Is my content sent anywhere else? =
 
-No. Content goes from your server to the engine you selected and back. It does not pass through our servers, and we neither see nor store it. The exception is the optional LATW Cloud engine, if you connect it: LATW's servers then read the text from your site, have it translated by the AI model chosen for the site and write the translation back. Source texts are not stored. A translation is kept on LATW's servers only while your site can't be reached to receive it, for up to 7 days (see LATW Cloud above).
+No. Content goes from your server to the engine you selected and back. It does not pass through our servers, and we neither see nor store it. The exception is the optional LATW Cloud engine, if you connect it: LATW's servers then read the text from your site, have it translated by the AI model chosen for the site and write the translation back. Source texts are not stored. A translation is kept on LATW's servers only while your site can't be reached to receive it, for up to 7 days.
 
 = Which engine should I choose? =
 
@@ -320,7 +309,7 @@ Yes. TranslatePress collects text from the page as it is rendered, so it does no
 
 Only with TranslatePress's SEO Pack add-on, which is what lets TranslatePress translate slugs at all. With SEO Pack active, a page, product, post or category gets a translated slug as soon as its title (or name) is translated: the slug is made from the translated title, for example "Our Services" translated as "Nuestros servicios" becomes /nuestros-servicios/. No extra translation is requested and no extra cost is added.
 
-Only missing slugs are added. A slug that already has a translation is never changed by a translation job, even by Translate Again from scratch, because nothing redirects an old translated address to a new one and links or search results using it would break. The original-language address keeps working: SEO Pack redirects it to the translated one. You can switch this off under Settings > Translation > URL slugs. After slugs are added, purge your page cache so visitors see the new addresses. With Pro you can also regenerate existing slugs from the translated titles on purpose; the old translated addresses are not redirected, so do that only when you accept that.
+Only missing slugs are added. A slug that already has a translation is never changed by a translation job, even by Translate Again from scratch, because nothing redirects an old translated address to a new one and links or search results using it would break. The original-language address keeps working: SEO Pack redirects it to the translated one. You can switch this off under Settings > Translation > URL slugs. After slugs are added, purge your page cache so visitors see the new addresses. With Pro you can also regenerate existing slugs from the translated titles on purpose; the old translated addresses are not redirected, so do that only when you accept that. Pro saves each run with a CSV of the old and new addresses for your redirects, and a run can be undone.
 
 = Can I translate from a chat with Claude or ChatGPT? =
 
@@ -354,6 +343,10 @@ The version you have keeps working, but you stop receiving updates until you ren
 8. Pick your engine. The free version includes LATW Cloud, OpenAI, Google Gemini, Google Translate and MyMemory. Pro adds Claude, DeepL and your own model.
 
 == Changelog ==
+
+= 1.4.3 =
+* **New: excerpts on blog pages, archives and search results are translated with their posts.** TranslatePress stores the excerpt a list shows as a text of its own, separate from the post, so it stayed in the original language even when the post was fully translated. It is now part of the post's translation, its counts and Preview strings. A list has to be opened once in a language before TranslatePress has its excerpts.
+* Improvement: when a request fails, the message gives the HTTP status, and the request ID when your host or CDN sends one, instead of just "error"
 
 = 1.4.2 =
 * **New: filter and sort the Pages screen.** The list has two new filters: **Language** (only the pages that still need that language) and **Translation state** (Not translated yet, or Outdated). Click the Title or Last Modified heading to sort the list; click again to reverse it. With a language chosen, only that language is ticked in every row. With Pro, the same filters feed "Select all pages that match the filters", which queues every match, not only the rows on screen.
@@ -425,6 +418,9 @@ The version you have keeps working, but you stop receiving updates until you ren
 * First release.
 
 == Upgrade Notice ==
+
+= 1.4.3 =
+Excerpts that blog pages, archives and search results show are now translated with their posts. Posts translated before this update may show as not fully translated until you translate them again with "Missing translations only", which sends only the excerpts.
 
 = 1.4.0 =
 When TranslatePress SEO Pack is active, translating a page or category now also adds a translated URL slug if it has none, made from the translated title. Existing translated slugs are never changed. Turn it off under Settings > Translation > URL slugs; purge your page cache after slugs are added. Also adds a Media screen for translating the texts of your Media Library images in bulk. Translate buttons now only add the pages to the queue and return at once; LATW prepares them in the background, so WP-Cron needs to be running (or use Process queue now). On the Taxonomy Translation and String Translation screens, Translate again is now chosen in the window Translate Selected opens, and the languages to redo are the ones ticked in the rows.

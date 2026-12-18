@@ -14,6 +14,15 @@
 		return ( window.latwaittAdmin && latwaittAdmin.i18n && latwaittAdmin.i18n[ key ] ) || fallback;
 	}
 
+	// The shared "The request failed: …" message (admin.js), with a
+	// fallback for when admin.js did not load.
+	function requestError( xhr, statusText, err ) {
+		if ( typeof window.latwaittRequestError === 'function' ) {
+			return window.latwaittRequestError( xhr, statusText, err );
+		}
+		return i18n( 'requestFailed', 'The request failed: %s' ).replace( '%s', err || statusText || 'error' );
+	}
+
 	function showNotice( message, type ) {
 		var cls = 'notice notice-' + ( type || 'info' ) + ' is-dismissible latwaitt-tax-notice';
 		$( '.latwaitt-tax-notice' ).remove();
@@ -137,9 +146,9 @@
 			} else {
 				showNotice( ( res && res.data && res.data.message ) ? res.data.message : i18n( 'queueFailed', 'The translation could not be queued.' ), 'error' );
 			}
-		} ).fail( function ( xhr, statusText ) {
+		} ).fail( function ( xhr, statusText, err ) {
 			done();
-			showNotice( i18n( 'requestFailed', 'The request failed: %s' ).replace( '%s', statusText || 'error' ), 'error' );
+			showNotice( requestError( xhr, statusText, err ), 'error' );
 		} );
 	}
 
@@ -236,8 +245,8 @@
 			} else {
 				deferred.reject( ( res && res.data && res.data.message ) || i18n( 'loadFailed', 'The terms could not be loaded.' ) );
 			}
-		} ).fail( function ( xhr, statusText ) {
-			deferred.reject( statusText || 'error' );
+		} ).fail( function ( xhr, statusText, err ) {
+			deferred.reject( requestError( xhr, statusText, err ) );
 		} );
 
 		return deferred.promise();
@@ -317,8 +326,8 @@
 					allErrors.push( res.data.message );
 				}
 				nextLang();
-			} ).fail( function ( xhr, statusText ) {
-				allErrors.push( i18n( 'requestFailed', 'The request failed: %s' ).replace( '%s', statusText || 'error' ) );
+			} ).fail( function ( xhr, statusText, err ) {
+				allErrors.push( requestError( xhr, statusText, err ) );
 				nextLang();
 			} );
 		}
@@ -354,10 +363,10 @@
 				$status.text( '' );
 				showNotice( ( res && res.data && res.data.message ) || i18n( 'loadFailed', 'The terms could not be loaded.' ), 'error' );
 			}
-		} ).fail( function ( xhr, statusText ) {
+		} ).fail( function ( xhr, statusText, err ) {
 			$btn.prop( 'disabled', false );
 			$status.text( '' );
-			showNotice( i18n( 'requestFailed', 'The request failed: %s' ).replace( '%s', statusText || 'error' ), 'error' );
+			showNotice( requestError( xhr, statusText, err ), 'error' );
 		} );
 	}
 

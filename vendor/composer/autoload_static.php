@@ -23,6 +23,7 @@ class ComposerStaticInitLATWAITT
         'LATWAITT_Cloud_Words' => __DIR__ . '/../..' . '/includes/cloud/class-latwaitt-cloud-words.php',
         'LATWAITT_Cost_Estimator' => __DIR__ . '/../..' . '/includes/class-latwaitt-cost-estimator.php',
         'LATWAITT_Database' => __DIR__ . '/../..' . '/includes/class-latwaitt-database.php',
+        'LATWAITT_Excerpt_Strings' => __DIR__ . '/../..' . '/includes/class-latwaitt-excerpt-strings.php',
         'LATWAITT_Freemium' => __DIR__ . '/../..' . '/includes/class-latwaitt-freemium.php',
         'LATWAITT_Image_Strings' => __DIR__ . '/../..' . '/includes/class-latwaitt-image-strings.php',
         'LATWAITT_LLM_API' => __DIR__ . '/../..' . '/includes/class-latwaitt-llm-api.php',

@@ -593,8 +593,13 @@ class LATWAITT_Admin {
                 'loadFailed'        => __('The pages could not be loaded.', 'latw-ai-translation-for-translatepress'),
                 'cancelFailed'      => __('The translation could not be cancelled.', 'latw-ai-translation-for-translatepress'),
                 'checkFailed'       => __('The responses could not be checked.', 'latw-ai-translation-for-translatepress'),
-                /* translators: %s: the error the browser reported for the request, such as "timeout" or "Internal Server Error" */
+                /* translators: %s: what is known about the failed request, such as "HTTP 504 Gateway Timeout" or "no answer from the server" */
                 'requestFailed'     => __('The request failed: %s', 'latw-ai-translation-for-translatepress'),
+                'requestTimeout'    => __('the server did not answer in time', 'latw-ai-translation-for-translatepress'),
+                'requestNoAnswer'   => __('no answer from the server (the connection was closed or blocked)', 'latw-ai-translation-for-translatepress'),
+                'requestUnreadable' => __('the server’s answer could not be read', 'latw-ai-translation-for-translatepress'),
+                /* translators: %s: an identifier of the request set by the hosting company's proxy, such as a Cloudflare Ray ID */
+                'requestId'         => __('request ID %s', 'latw-ai-translation-for-translatepress'),
                 'queueing'          => __('Queueing…', 'latw-ai-translation-for-translatepress'),
                 'loading'           => __('Loading…', 'latw-ai-translation-for-translatepress'),
                 'cancelling'        => __('Cancelling…', 'latw-ai-translation-for-translatepress'),

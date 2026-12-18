@@ -22,6 +22,7 @@ return array(
     'LATWAITT_Cloud_Words' => $baseDir . '/includes/cloud/class-latwaitt-cloud-words.php',
     'LATWAITT_Cost_Estimator' => $baseDir . '/includes/class-latwaitt-cost-estimator.php',
     'LATWAITT_Database' => $baseDir . '/includes/class-latwaitt-database.php',
+    'LATWAITT_Excerpt_Strings' => $baseDir . '/includes/class-latwaitt-excerpt-strings.php',
     'LATWAITT_Freemium' => $baseDir . '/includes/class-latwaitt-freemium.php',
     'LATWAITT_Image_Strings' => $baseDir . '/includes/class-latwaitt-image-strings.php',
     'LATWAITT_LLM_API' => $baseDir . '/includes/class-latwaitt-llm-api.php',

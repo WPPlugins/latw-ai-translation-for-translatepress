@@ -18,6 +18,15 @@
 		return ( window.latwaittAdmin && latwaittAdmin.i18n && latwaittAdmin.i18n[ key ] ) || fallback;
 	}
 
+	// The shared "The request failed: …" message (admin.js), with a
+	// fallback for when admin.js did not load.
+	function requestError( xhr, statusText, err ) {
+		if ( typeof window.latwaittRequestError === 'function' ) {
+			return window.latwaittRequestError( xhr, statusText, err );
+		}
+		return shared( 'requestFailed', 'The request failed: %s' ).replace( '%s', err || statusText || 'error' );
+	}
+
 	function own( key, fallback ) {
 		return ( window.latwaittMedia && latwaittMedia.i18n && latwaittMedia.i18n[ key ] ) || fallback;
 	}
@@ -166,8 +175,8 @@
 				showNotice( ( res && res.data && res.data.message ) || shared( 'queueFailed', 'The translation could not be queued.' ), 'error' );
 				$btn.prop( 'disabled', false );
 				$status.text( '' );
-			} ).fail( function ( xhr, statusText ) {
-				showNotice( shared( 'requestFailed', 'The request failed: %s' ).replace( '%s', statusText || 'error' ), 'error' );
+			} ).fail( function ( xhr, statusText, err ) {
+				showNotice( requestError( xhr, statusText, err ), 'error' );
 				$btn.prop( 'disabled', false );
 				$status.text( '' );
 			} );
@@ -326,7 +335,7 @@
 			if ( statusText === 'abort' ) {
 				return;
 			}
-			$m.find( '.latwaitt-preview-table' ).html( '<p class="latwaitt-text-error">' + esc( shared( 'requestFailed', 'The request failed: %s' ).replace( '%s', err || statusText ) ) + '</p>' );
+			$m.find( '.latwaitt-preview-table' ).html( '<p class="latwaitt-text-error">' + esc( requestError( xhr, statusText, err ) ) + '</p>' );
 		} );
 	} );
 } )( jQuery );

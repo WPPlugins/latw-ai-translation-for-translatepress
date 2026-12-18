@@ -28,6 +28,7 @@ $latwaitt_cloud_site = $latwaitt_cloud_ok ? LATWAITT_Cloud::site_url('settings')
                 <p class="latwaitt-text-error"><strong><?php esc_html_e('Connection lost', 'latw-ai-translation-for-translatepress'); ?></strong> — <?php esc_html_e('the site security keys changed, so the connection secret can no longer be read. Connect the site again.', 'latw-ai-translation-for-translatepress'); ?></p>
             <?php endif; ?>
             <p class="latwaitt-cloud-pitch"><?php esc_html_e('Translations run on LATW servers. The model, LATW Credits or your own API key, the prompt, the glossary, the website description and the budget limits are set per site in LATW Cloud.', 'latw-ai-translation-for-translatepress'); ?></p>
+            <p class="description"><?php esc_html_e('No LATW account yet? You\'ll create a free one in the next window - new accounts get 10,000 free words for their first site.', 'latw-ai-translation-for-translatepress'); ?></p>
             <p class="latwaitt-button-row">
                 <button type="button" class="button button-primary" id="latwaitt-cloud-connect"><?php esc_html_e('Connect with LATW', 'latw-ai-translation-for-translatepress'); ?></button>
                 <?php // A lost connection still locks the engine (LATWAITT_LLM_Factory::get_active_provider()) — this is the way out. ?>
